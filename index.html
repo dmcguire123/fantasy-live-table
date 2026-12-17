@@ -6,15 +6,15 @@
 <title>Live Table</title>
 <style>
   :root {
-    --bg: #0f1216; --panel: #171c23; --panel-2: #1e242d; --line: #2a323d;
-    --text: #e8edf3; --muted: #93a0b0; --accent: #4f9cf9;
-    --good: #35c06d; --bad: #e8544a; --warn: #e0a634; --radius: 10px;
+    --bg: #3a0b0e; --panel: #4a1015; --panel-2: #58161c; --line: #74262e;
+    --text: #fbeaea; --muted: #d4a2a5; --accent: #7fb6ff;
+    --good: #3fd17a; --bad: #ff5fa2; --warn: #f0b640; --radius: 10px;
   }
   @media (prefers-color-scheme: light) {
     :root {
-      --bg: #f5f7fa; --panel: #ffffff; --panel-2: #eef2f7; --line: #d9e0e8;
-      --text: #151a20; --muted: #5b6b7c; --accent: #1f6fd0;
-      --good: #1e9e55; --bad: #d23a30; --warn: #b7800f;
+      --bg: #c62f38; --panel: #fff3f3; --panel-2: #fbe4e5; --line: #eab6ba;
+      --text: #2a0b0e; --muted: #7a3a40; --accent: #1f6fd0;
+      --good: #1e9e55; --bad: #b0186a; --warn: #a8740c;
     }
   }
   * { box-sizing: border-box; }
@@ -626,7 +626,7 @@ function draw(table) {
       ]),
       el("div", { class: "muted note" },
         `Whoever is ahead right now is counted as winning, and this week's points so far are added. ` +
-        `Top ${playoffCut} make the playoffs (green); the bottom ${BOTTOM_COUNT} are marked red. ` +
+        `Top ${playoffCut} make the playoffs (green); the bottom ${BOTTOM_COUNT} are marked pink. ` +
         `Level on wins goes to total points. Odds come from ${SIMULATIONS.toLocaleString()} simulations of what's left` +
         (table.weeksLeft.length > 1 ? ` (weeks ${table.weeksLeft.join(", ")}).` : ` of week ${rules.currentPeriod}.`)),
     ]),
