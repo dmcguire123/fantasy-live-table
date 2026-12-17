@@ -69,9 +69,14 @@
   .game .side .num { white-space: nowrap; }
   .game .proj { color: var(--muted); font-size: 12px; font-weight: 400; margin-left: 6px; }
 
+  .score { white-space: nowrap; }
   @media (max-width: 700px) {
     .hide-sm { display: none; }
-    th, td { padding: 7px 6px; }
+    .wrap { padding: 10px 8px 40px; }
+    .card { padding: 12px 10px; }
+    table { font-size: 13px; }
+    th, td { padding: 7px 5px; }
+    th { font-size: 10px; letter-spacing: 0; }
   }
 </style>
 </head>
@@ -465,8 +470,8 @@ function weekCell(row) {
     ? el("span", { class: `chip ${row.liveResult}`, title: { W: "Leading", L: "Trailing", T: "Level" }[row.liveResult] }, row.liveResult)
     : el("span", { class: "chip", title: "Not started" }, "·");
   return el("td", {}, [
-    chip,
-    `${fmt(row.livePoints)}–${fmt(row.opponentPoints)} `,
+    el("span", { class: "score" }, [chip, `${fmt(row.livePoints)}–${fmt(row.opponentPoints)}`]),
+    " ",
     el("span", { class: "muted hide-sm" }, `v ${row.opponentName}`),
     row.liveProjected !== null
       ? el("div", { class: "muted", style: "font-size:12px" }, `proj ${fmt(row.liveProjected)}`)
@@ -513,11 +518,11 @@ function draw(table) {
 
     return el("tr", { class: classes.join(" ") }, [
       el("td", { class: "num" }, String(row.position)),
-      el("td", {}, movementCell(row)),
+      el("td", { class: "hide-sm" }, movementCell(row)),
       el("td", {}, row.name),
-      el("td", {}, row.record),
+      el("td", { class: "score" }, row.record),
       weekCell(row),
-      el("td", { class: "num" }, fmt(row.pointsFor)),
+      el("td", { class: "num hide-sm" }, fmt(row.pointsFor)),
       el("td", { class: "num" }, oddsPct(row.playoffOdds)),
       el("td", { class: "num" }, oddsPct(row.bottomOdds)),
       el("td", { class: "hide-sm" }, statusTag(row)),
@@ -554,9 +559,9 @@ function draw(table) {
     ]),
     el("div", { class: "card table-scroll" }, el("table", {}, [
       el("thead", {}, el("tr", {}, [
-        el("th", { class: "num" }, "#"), el("th", {}, ""), el("th", {}, "Team"), el("th", {}, "Rec"),
-        el("th", {}, "This week"), el("th", { class: "num" }, "PF"),
-        el("th", { class: "num" }, "Playoffs"), el("th", { class: "num" }, "Bottom 2"),
+        el("th", { class: "num" }, "#"), el("th", { class: "hide-sm" }, ""), el("th", {}, "Team"), el("th", {}, "Rec"),
+        el("th", {}, "This week"), el("th", { class: "num hide-sm" }, "PF"),
+        el("th", { class: "num" }, "Playoffs"), el("th", { class: "num" }, "Btm 2"),
         el("th", { class: "hide-sm" }, "Status"),
       ])),
       el("tbody", {}, tableRows),
