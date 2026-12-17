@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Table</title>
+<style>
+  :root {
+    --bg: #0f1216; --panel: #171c23; --panel-2: #1e242d; --line: #2a323d;
+    --text: #e8edf3; --muted: #93a0b0; --accent: #4f9cf9;
+    --good: #35c06d; --bad: #e8544a; --warn: #e0a634; --radius: 10px;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f5f7fa; --panel: #ffffff; --panel-2: #eef2f7; --line: #d9e0e8;
+      --text: #151a20; --muted: #5b6b7c; --accent: #1f6fd0;
+      --good: #1e9e55; --bad: #d23a30; --warn: #b7800f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 18px 14px 60px; }
+  h1 { margin: 0 0 2px; font-size: 22px; }
+  h2 { margin: 0 0 12px; font-size: 16px; }
+  .muted { color: var(--muted); }
+  .good { color: var(--good); } .bad { color: var(--bad); } .warn { color: var(--warn); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px; margin-bottom: 16px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  button { background: transparent; border: 1px solid var(--line); color: var(--text);
+    padding: 5px 10px; font-size: 13px; border-radius: 8px; cursor: pointer; }
+  button:hover { background: var(--panel-2); }
+  .note { font-size: 13px; margin-top: 8px; }
+  .error { border-color: var(--bad); color: var(--bad); }
+  .hidden { display: none; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .table-scroll { overflow-x: auto; }
+
+  /* Zones are a bar on the left edge plus a dashed cut line, so colour is
+     never the only signal. */
+  tr.zone-playoff td:first-child { box-shadow: inset 4px 0 0 var(--good); }
+  tr.zone-bottom td:first-child { box-shadow: inset 4px 0 0 var(--bad); }
+  tr.cut-below td { border-bottom: 2px dashed var(--muted); }
+  tr.moved td { animation: flash 2.4s ease-out; }
+  @keyframes flash { from { background: color-mix(in srgb, var(--warn) 35%, transparent); } }
+  .move-up { color: var(--good); font-size: 12px; }
+  .move-down { color: var(--bad); font-size: 12px; }
+  .chip { display: inline-block; min-width: 20px; text-align: center; padding: 0 5px; border-radius: 5px;
+    font-size: 12px; font-weight: 700; margin-right: 6px; border: 1px solid var(--line); }
+  .chip.W { background: var(--good); border-color: var(--good); color: #fff; }
+  .chip.L { background: var(--bad); border-color: var(--bad); color: #fff; }
+  .chip.T { background: var(--warn); border-color: var(--warn); color: #fff; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px;
+    border: 1px solid currentColor; white-space: nowrap; }
+  .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--bad);
+    margin-right: 6px; vertical-align: middle; animation: pulse 1.6s infinite; }
+  .live-dot.idle { background: var(--muted); animation: none; }
+  @keyframes pulse { 50% { opacity: .3; } }
+
+  .games { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+  .game { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; background: var(--panel-2); }
+  .game .side { display: flex; justify-content: space-between; gap: 8px; }
+  .game .side.lead { font-weight: 700; }
+  .game .side .num { white-space: nowrap; }
+  .game .proj { color: var(--muted); font-size: 12px; font-weight: 400; margin-left: 6px; }
+
+  @media (max-width: 700px) {
+    .hide-sm { display: none; }
+    th, td { padding: 7px 6px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="card">
+    <h1 id="league-name">Live Table</h1>
+    <div class="muted" id="week-label">Loading…</div>
+  </header>
+  <div id="error" class="card error hidden"></div>
+  <div id="app"></div>
+</div>
+
+<script>
+// ---------- Settings ----------
+
+// The league this page shows. A different public ESPN league can be shown
+// with ?league=<id>&season=<year> on the URL.
+const DEFAULT_LEAGUE_ID = "1661209171";
+
+// The NFL season runs into January, so January to July still belong to the
+// previous year's season.
+function defaultSeason() {
+  const now = new Date();
+  return now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1;
+}
+
+const params = new URLSearchParams(location.search);
+const LEAGUE_ID = params.get("league") || DEFAULT_LEAGUE_ID;
+const SEASON = params.get("season") || String(defaultSeason());
+
+const ESPN_URL =
+  `https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/${SEASON}` +
+  `/segments/0/leagues/${LEAGUE_ID}` +
+  "?view=mTeam&view=mSettings&view=mMatchupScore&view=mScoreboard";
+
+const REFRESH_MS = 30000;
+
+// How many simulated finishes the odds come from.
+const SIMULATIONS = 4000;
+
+// This league tracks its bottom two. ESPN has no setting for it.
+const BOTTOM_COUNT = 2;
+
+// A whole team's typical week-to-week spread in points.
+const WEEKLY_SCORE_STDDEV = 27.0;
+
+// What a team scores in a week it has not started, when it has no games yet.
+const DEFAULT_WEEKLY_POINTS = 110.0;
+
+
+// ---------- Reading ESPN's payload ----------
+
+function teamName(raw) {
+  if (raw.name) return raw.name;
+  const joined = [raw.location, raw.nickname].filter(Boolean).join(" ").trim();
+  return joined || `Team ${raw.id}`;
+}
+
+// One side of a matchup: points so far and the live projection.
+function readSide(raw) {
+  const live = raw.totalPointsLive ?? raw.totalPoints ?? 0;
+  const projected = raw.totalProjectedPointsLive ?? raw.totalProjectedPoints ?? null;
+  return {
+    teamId: Number(raw.teamId || 0),
+    points: Number(live || 0),
+    projected: projected === null ? null : Number(projected),
+  };
+}
+
+// Regular-season length, playoff size, and the week being played.
+function readRules(payload) {
+  const settings = payload.settings || {};
+  const schedule = settings.scheduleSettings || {};
+  const status = payload.status || {};
+  return {
+    leagueName: settings.name || "League",
+    regularSeasonWeeks: Number(schedule.matchupPeriodCount || 14),
+    playoffTeamCount: Number(schedule.playoffTeamCount || 4),
+    currentPeriod: Number(status.currentMatchupPeriod || payload.scoringPeriodId || 1),
+  };
+}
+
+// Every regular-season matchup ESPN has not settled yet. A settled one is
+// already in the teams' records, so it is skipped.
+function openMatchups(payload, rules) {
+  const matchups = [];
+  for (const raw of payload.schedule || []) {
+    const week = Number(raw.matchupPeriodId || 0);
+    if (week < rules.currentPeriod || week > rules.regularSeasonWeeks) continue;
+    if ((raw.playoffTierType || "NONE") !== "NONE") continue;
+    if ((raw.winner || "UNDECIDED") !== "UNDECIDED") continue;
+    if (!raw.home || !raw.away) continue;
+    matchups.push({ week, id: Number(raw.id || 0), home: readSide(raw.home), away: readSide(raw.away) });
+  }
+  matchups.sort((a, b) => a.week - b.week || a.id - b.id);
+  return matchups;
+}
+
+// The settled standings, before this week's live scores.
+function readTeams(payload) {
+  const teams = {};
+  for (const raw of payload.teams || []) {
+    const record = (raw.record || {}).overall || {};
+    const wins = Number(record.wins || 0);
+    const losses = Number(record.losses || 0);
+    const ties = Number(record.ties || 0);
+    const pointsFor = Number(record.pointsFor || 0);
+    const games = wins + losses + ties;
+    teams[raw.id] = {
+      teamId: Number(raw.id),
+      name: teamName(raw),
+      wins, losses, ties, pointsFor,
+      pointsPerGame: games ? pointsFor / games : DEFAULT_WEEKLY_POINTS,
+    };
+  }
+  return teams;
+}
+
+
+// ---------- The live table ----------
+
+// W, L or T for one side if anyone has scored, or null before kickoff.
+function liveResult(pointsFor, pointsAgainst) {
+  if (pointsFor === 0 && pointsAgainst === 0) return null;
+  if (pointsFor > pointsAgainst) return "W";
+  if (pointsFor < pointsAgainst) return "L";
+  return "T";
+}
+
+// Most wins first (a tie is half), then most points.
+function byRanking(a, b) {
+  const winsA = a.wins + 0.5 * a.ties;
+  const winsB = b.wins + 0.5 * b.ties;
+  if (winsA !== winsB) return winsB - winsA;
+  return b.pointsFor - a.pointsFor;
+}
+
+// Settled records plus this week's live results and points.
+function applyLiveWeek(teams, thisWeek) {
+  const rows = {};
+  for (const [id, team] of Object.entries(teams)) {
+    rows[id] = { ...team, livePoints: 0, liveProjected: null, liveResult: null, opponentId: null };
+  }
+  for (const m of thisWeek) {
+    for (const [side, other] of [[m.home, m.away], [m.away, m.home]]) {
+      const row = rows[side.teamId];
+      if (!row) continue;
+      const result = liveResult(side.points, other.points);
+      row.livePoints = side.points;
+      row.liveProjected = side.projected;
+      row.liveResult = result;
+      row.opponentId = other.teamId;
+      row.pointsFor += side.points;
+      if (result === "W") row.wins += 1;
+      else if (result === "L") row.losses += 1;
+      else if (result === "T") row.ties += 1;
+    }
+  }
+  return rows;
+}
+
+function zoneFor(position, teamCount, playoffCount) {
+  if (position <= playoffCount) return "playoff";
+  if (position > teamCount - BOTTOM_COUNT) return "bottom";
+  return "";
+}
+
+
+// ---------- What is already settled ----------
+
+// Fewest and most wins each team can finish with.
+function winRanges(teams, matchups) {
+  const ranges = {};
+  for (const [id, team] of Object.entries(teams)) ranges[id] = [team.wins, team.wins];
+  for (const m of matchups) {
+    for (const side of [m.home, m.away]) {
+      if (ranges[side.teamId]) ranges[side.teamId][1] += 1;
+    }
+  }
+  return ranges;
+}
+
+// A team is sure to finish above another only if its fewest wins beat the
+// other's most. Level on wins goes to points, which stay open, so those
+// are never counted as settled.
+function settledStatus(teamId, ranges, playoffCount) {
+  const [low, high] = ranges[teamId];
+  const others = Object.entries(ranges).filter(([id]) => id !== String(teamId)).map(([, r]) => r);
+  const teamCount = Object.keys(ranges).length;
+
+  const surelyAboveMe = others.filter(([oLow]) => oLow > high).length;
+  const couldBeAboveMe = others.filter(([, oHigh]) => oHigh >= low).length;
+  const surelyBelowMe = others.filter(([, oHigh]) => oHigh < low).length;
+
+  return {
+    clinchedPlayoffs: couldBeAboveMe < playoffCount,
+    eliminated: surelyAboveMe >= playoffCount,
+    safeFromBottom: surelyBelowMe >= BOTTOM_COUNT,
+    lockedInBottom: surelyAboveMe >= teamCount - BOTTOM_COUNT,
+  };
+}
+
+
+// ---------- Odds ----------
+
+// A seeded random number generator, so the odds don't jitter between
+// refreshes when nothing has changed.
+function seededRandom(seed) {
+  let state = seed >>> 0;
+  return function () {
+    state = (state + 0x6D2B79F5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// A normally distributed sample (Box-Muller).
+function gauss(random, mean, sd) {
+  if (sd === 0) return mean;
+  const u = 1 - random();
+  const v = random();
+  return mean + sd * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+// Mean and spread of a side's final score. A week under way uses the live
+// projection, with the spread shrinking as the week is played. A week not
+// yet started uses the team's season average.
+function finalScoreDistribution(side, team, isCurrentWeek) {
+  if (isCurrentWeek && side.projected !== null) {
+    const mean = Math.max(side.projected, side.points);
+    const remaining = Math.max(0, mean - side.points);
+    const share = mean > 0 ? remaining / mean : 0;
+    return [mean, WEEKLY_SCORE_STDDEV * Math.sqrt(share)];
+  }
+  return [team.pointsPerGame, WEEKLY_SCORE_STDDEV];
+}
+
+// Playoff and bottom-two odds from simulating every open matchup.
+function simulateOdds(teams, matchups, rules) {
+  const random = seededRandom(20261217);
+  const ids = Object.keys(teams);
+  const teamCount = ids.length;
+
+  const plans = [];
+  for (const m of matchups) {
+    if (!teams[m.home.teamId] || !teams[m.away.teamId]) continue;
+    const isCurrent = m.week === rules.currentPeriod;
+    plans.push({
+      homeId: m.home.teamId, awayId: m.away.teamId,
+      home: finalScoreDistribution(m.home, teams[m.home.teamId], isCurrent),
+      away: finalScoreDistribution(m.away, teams[m.away.teamId], isCurrent),
+      homeFloor: m.home.points, awayFloor: m.away.points,
+    });
+  }
+
+  const playoffHits = {};
+  const bottomHits = {};
+  ids.forEach(id => { playoffHits[id] = 0; bottomHits[id] = 0; });
+
+  for (let run = 0; run < SIMULATIONS; run++) {
+    const wins = {};
+    const points = {};
+    ids.forEach(id => {
+      wins[id] = teams[id].wins + 0.5 * teams[id].ties;
+      points[id] = teams[id].pointsFor;
+    });
+
+    for (const p of plans) {
+      const homeScore = Math.max(p.homeFloor, gauss(random, p.home[0], p.home[1]));
+      const awayScore = Math.max(p.awayFloor, gauss(random, p.away[0], p.away[1]));
+      points[p.homeId] += homeScore;
+      points[p.awayId] += awayScore;
+      if (homeScore > awayScore) wins[p.homeId] += 1;
+      else if (awayScore > homeScore) wins[p.awayId] += 1;
+      else { wins[p.homeId] += 0.5; wins[p.awayId] += 0.5; }
+    }
+
+    const order = [...ids].sort((a, b) => (wins[b] - wins[a]) || (points[b] - points[a]));
+    order.forEach((id, index) => {
+      const position = index + 1;
+      if (position <= rules.playoffTeamCount) playoffHits[id] += 1;
+      if (position > teamCount - BOTTOM_COUNT) bottomHits[id] += 1;
+    });
+  }
+
+  const odds = {};
+  ids.forEach(id => {
+    odds[id] = { playoffOdds: playoffHits[id] / SIMULATIONS, bottomOdds: bottomHits[id] / SIMULATIONS };
+  });
+  return odds;
+}
+
+
+// ---------- Putting it together ----------
+
+function buildLiveTable(payload) {
+  const rules = readRules(payload);
+  const teams = readTeams(payload);
+  const matchups = openMatchups(payload, rules);
+  const thisWeek = matchups.filter(m => m.week === rules.currentPeriod);
+  const teamCount = Object.keys(teams).length;
+
+  const rows = applyLiveWeek(teams, thisWeek);
+  const ordered = Object.values(rows).sort(byRanking);
+
+  const settledPosition = {};
+  Object.values(teams).sort(byRanking).forEach((t, i) => { settledPosition[t.teamId] = i + 1; });
+
+  const ranges = winRanges(teams, matchups);
+  const odds = simulateOdds(teams, matchups, rules);
+
+  const standings = ordered.map((row, index) => {
+    const position = index + 1;
+    const opponent = row.opponentId ? rows[row.opponentId] : null;
+    return {
+      ...row,
+      position,
+      movement: settledPosition[row.teamId] - position,
+      settledPosition: settledPosition[row.teamId],
+      zone: zoneFor(position, teamCount, rules.playoffTeamCount),
+      record: `${row.wins}-${row.losses}` + (row.ties ? `-${row.ties}` : ""),
+      opponentName: opponent ? opponent.name : null,
+      opponentPoints: opponent ? opponent.livePoints : null,
+      ...odds[row.teamId],
+      ...settledStatus(row.teamId, ranges, rules.playoffTeamCount),
+    };
+  });
+
+  return {
+    rules,
+    standings,
+    weeksLeft: [...new Set(matchups.map(m => m.week))].sort((a, b) => a - b),
+    kickedOff: Object.values(rows).some(r => r.liveResult !== null),
+    matchups: thisWeek.map(m => ({
+      home: { ...m.home, name: (teams[m.home.teamId] || {}).name },
+      away: { ...m.away, name: (teams[m.away.teamId] || {}).name },
+    })),
+  };
+}
+
+
+// ---------- Drawing ----------
+
+function el(tag, attrs = {}, children = []) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (key === "class") node.className = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (value !== null && value !== undefined) node.setAttribute(key, value);
+  }
+  for (const child of [].concat(children)) {
+    if (child === null || child === undefined) continue;
+    node.appendChild(typeof child === "string" ? document.createTextNode(child) : child);
+  }
+  return node;
+}
+
+function fmt(n, digits = 1) {
+  if (n === null || n === undefined) return "-";
+  return Number(n).toFixed(digits);
+}
+
+function oddsPct(value) {
+  if (value === null || value === undefined) return "-";
+  if (value > 0 && value < 0.01) return "<1%";
+  if (value < 1 && value > 0.99) return ">99%";
+  return Math.round(value * 100) + "%";
+}
+
+function statusTag(row) {
+  if (row.clinchedPlayoffs) return el("span", { class: "tag good" }, "Clinched");
+  if (row.lockedInBottom) return el("span", { class: "tag bad" }, "Bottom two");
+  if (row.eliminated && row.safeFromBottom) return el("span", { class: "tag muted" }, "Out");
+  if (row.eliminated) return el("span", { class: "tag muted" }, "Out · fighting bottom");
+  if (row.safeFromBottom) return el("span", { class: "tag warn" }, "In the hunt");
+  return el("span", { class: "tag warn" }, "Alive");
+}
+
+function movementCell(row) {
+  if (row.movement > 0) return el("span", { class: "move-up", title: `Up from ${row.settledPosition}` }, `▲${row.movement}`);
+  if (row.movement < 0) return el("span", { class: "move-down", title: `Down from ${row.settledPosition}` }, `▼${-row.movement}`);
+  return el("span", { class: "muted", style: "font-size:12px" }, "–");
+}
+
+function weekCell(row) {
+  if (!row.opponentName) return el("td", { class: "muted" }, "No game");
+  const chip = row.liveResult
+    ? el("span", { class: `chip ${row.liveResult}`, title: { W: "Leading", L: "Trailing", T: "Level" }[row.liveResult] }, row.liveResult)
+    : el("span", { class: "chip", title: "Not started" }, "·");
+  return el("td", {}, [
+    chip,
+    `${fmt(row.livePoints)}–${fmt(row.opponentPoints)} `,
+    el("span", { class: "muted hide-sm" }, `v ${row.opponentName}`),
+    row.liveProjected !== null
+      ? el("div", { class: "muted", style: "font-size:12px" }, `proj ${fmt(row.liveProjected)}`)
+      : null,
+  ]);
+}
+
+function gameCard(game) {
+  const leader = game.away.points === game.home.points ? null
+    : (game.away.points > game.home.points ? game.away.teamId : game.home.teamId);
+  return el("div", { class: "game" }, [game.away, game.home].map(side =>
+    el("div", { class: "side" + (side.teamId === leader ? " lead" : "") }, [
+      el("span", {}, side.name || `Team ${side.teamId}`),
+      el("span", { class: "num" }, [
+        fmt(side.points),
+        side.projected !== null ? el("span", { class: "proj" }, `proj ${fmt(side.projected)}`) : null,
+      ]),
+    ])));
+}
+
+const view = { paused: false, lastPositions: {}, lastTable: null, fetchedAt: null, busy: false };
+
+function draw(table) {
+  const { rules, standings } = table;
+  const teamCount = standings.length;
+  const playoffCut = rules.playoffTeamCount;
+  const bottomCut = teamCount - BOTTOM_COUNT;
+
+  document.title = `Live Table · ${rules.leagueName}`;
+  document.getElementById("league-name").textContent = rules.leagueName;
+  document.getElementById("week-label").textContent =
+    rules.currentPeriod === rules.regularSeasonWeeks
+      ? `Week ${rules.currentPeriod} · final week of the regular season`
+      : rules.currentPeriod < rules.regularSeasonWeeks
+        ? `Week ${rules.currentPeriod} of ${rules.regularSeasonWeeks}`
+        : `Week ${rules.currentPeriod} · playoffs (regular season is over)`;
+
+  const tableRows = standings.map(row => {
+    const classes = [];
+    if (row.zone) classes.push(`zone-${row.zone}`);
+    if (row.position === playoffCut || row.position === bottomCut) classes.push("cut-below");
+    const before = view.lastPositions[row.teamId];
+    if (before !== undefined && before !== row.position) classes.push("moved");
+
+    return el("tr", { class: classes.join(" ") }, [
+      el("td", { class: "num" }, String(row.position)),
+      el("td", {}, movementCell(row)),
+      el("td", {}, row.name),
+      el("td", {}, row.record),
+      weekCell(row),
+      el("td", { class: "num" }, fmt(row.pointsFor)),
+      el("td", { class: "num" }, oddsPct(row.playoffOdds)),
+      el("td", { class: "num" }, oddsPct(row.bottomOdds)),
+      el("td", { class: "hide-sm" }, statusTag(row)),
+    ]);
+  });
+
+  view.lastPositions = {};
+  standings.forEach(row => { view.lastPositions[row.teamId] = row.position; });
+
+  const updated = view.fetchedAt ? view.fetchedAt.toLocaleTimeString() : "-";
+  const live = table.kickedOff && !view.paused;
+
+  const app = document.getElementById("app");
+  app.innerHTML = "";
+  app.append(
+    el("div", { class: "card" }, [
+      el("div", { class: "row" }, [
+        el("div", {}, [
+          el("span", { class: "live-dot" + (live ? "" : " idle") }),
+          view.paused ? "Paused" : (table.kickedOff ? "Live" : "Waiting for kickoff"),
+          el("span", { class: "muted" }, ` · updated ${updated}` + (view.paused ? "" : " · refreshes every 30s")),
+        ]),
+        el("div", { class: "row" }, [
+          el("button", { onclick: () => refresh() }, "Refresh now"),
+          el("button", { onclick: () => { view.paused = !view.paused; draw(view.lastTable); } },
+            view.paused ? "Resume" : "Pause"),
+        ]),
+      ]),
+      el("div", { class: "muted note" },
+        `Whoever is ahead right now is counted as winning, and this week's points so far are added. ` +
+        `Top ${playoffCut} make the playoffs (green); the bottom ${BOTTOM_COUNT} are marked red. ` +
+        `Level on wins goes to total points. Odds come from ${SIMULATIONS.toLocaleString()} simulations of what's left` +
+        (table.weeksLeft.length > 1 ? ` (weeks ${table.weeksLeft.join(", ")}).` : ` of week ${rules.currentPeriod}.`)),
+    ]),
+    el("div", { class: "card table-scroll" }, el("table", {}, [
+      el("thead", {}, el("tr", {}, [
+        el("th", { class: "num" }, "#"), el("th", {}, ""), el("th", {}, "Team"), el("th", {}, "Rec"),
+        el("th", {}, "This week"), el("th", { class: "num" }, "PF"),
+        el("th", { class: "num" }, "Playoffs"), el("th", { class: "num" }, "Bottom 2"),
+        el("th", { class: "hide-sm" }, "Status"),
+      ])),
+      el("tbody", {}, tableRows),
+    ])),
+    table.matchups.length ? el("div", { class: "card" }, [
+      el("h2", {}, `Week ${rules.currentPeriod} matchups`),
+      el("div", { class: "games" }, table.matchups.map(gameCard)),
+    ]) : null,
+  );
+}
+
+function showError(message) {
+  const box = document.getElementById("error");
+  box.textContent = message;
+  box.classList.toggle("hidden", !message);
+}
+
+async function refresh() {
+  if (view.busy) return;
+  view.busy = true;
+  try {
+    const response = await fetch(ESPN_URL, { cache: "no-store" });
+    if (!response.ok) throw new Error(`ESPN answered ${response.status}.`);
+    let payload = await response.json();
+    if (Array.isArray(payload)) payload = payload[0] || {};
+    if (!payload.teams || !payload.teams.length) {
+      throw new Error("ESPN returned no teams. The league may not be public.");
+    }
+    view.fetchedAt = new Date();
+    view.lastTable = buildLiveTable(payload);
+    showError("");
+    draw(view.lastTable);
+  } catch (error) {
+    showError(`Couldn't load live scores: ${error.message} Retrying in 30 seconds.`);
+  } finally {
+    view.busy = false;
+  }
+}
+
+refresh();
+setInterval(() => {
+  if (!document.hidden && !view.paused) refresh();
+}, REFRESH_MS);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && !view.paused) refresh();
+});
+</script>
+</body>
+</html>
