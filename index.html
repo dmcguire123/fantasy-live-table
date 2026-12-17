@@ -41,7 +41,13 @@
   .error { border-color: var(--bad); color: var(--bad); }
   .hidden { display: none; }
 
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  /* Fixed column widths, so the columns stay put as live scores change. */
+  table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed;
+    font-variant-numeric: tabular-nums; }
+  th.c-pos { width: 40px; } th.c-move { width: 40px; } th.c-rec { width: 64px; }
+  th.c-week { width: 290px; } th.c-pf { width: 80px; } th.c-playoffs { width: 86px; }
+  th.c-bottom { width: 70px; } th.c-status { width: 170px; }
+  td { overflow-wrap: break-word; hyphens: auto; }
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
   th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
   .num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -113,8 +119,14 @@
     .wrap { padding: 10px 8px 40px; }
     .card { padding: 12px 10px; }
     table { font-size: 13px; }
-    th, td { padding: 7px 5px; }
+    th, td { padding: 7px 4px; }
     th { font-size: 10px; letter-spacing: 0; }
+    th.c-pos { width: 26px; } th.c-rec { width: 38px; } th.c-week { width: 100px; }
+    th.c-playoffs { width: 56px; } th.c-bottom { width: 42px; }
+    /* On the narrowest phones the table scrolls sideways rather than crush names. */
+    table { min-width: 320px; }
+    /* A score too long for the column wraps after the dash. */
+    td .score { white-space: normal; }
   }
   /* Phones, held either way, get one chart on top of the other. */
   @media (max-width: 900px) {
@@ -512,7 +524,7 @@ function weekCell(row) {
     ? el("span", { class: `chip ${row.liveResult}`, title: { W: "Leading", L: "Trailing", T: "Level" }[row.liveResult] }, row.liveResult)
     : el("span", { class: "chip", title: "Not started" }, "·");
   return el("td", {}, [
-    el("span", { class: "score" }, [chip, `${fmt(row.livePoints)}–${fmt(row.opponentPoints)}`]),
+    el("span", { class: "score" }, [chip, `${fmt(row.livePoints)}–`, el("wbr"), fmt(row.opponentPoints)]),
     " ",
     el("span", { class: "muted hide-sm" }, `v ${row.opponentName}`),
     row.liveProjected !== null
@@ -545,7 +557,7 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 const view = {
   paused: false, lastPositions: {}, lastTable: null, fetchedAt: null, busy: false,
-  swapTimer: null, openTeamId: null,
+  swapTimer: null, openTeamId: null, drawPending: false,
 };
 
 // One standings row. Position, zone and cut line come from where the row is
@@ -811,7 +823,9 @@ function shortName(name, length = 12) {
 // array lined up with `times`; `breakBefore` marks where the line stops.
 function lineChart({ title, times, breakBefore, series, yMax, format, height = CHART_HEIGHT, alwaysLabel = false }) {
   const tip = el("div", { class: "tip hidden" });
-  const box = el("div", { class: "chart-box" });
+  // The box keeps the chart's height while it is redrawn, so the page never
+  // shrinks for a moment and jolts the scroll position.
+  const box = el("div", { class: "chart-box", style: `height:${height}px` });
   const chart = el("div", { class: "chart" }, [
     el("h3", {}, title),
     el("div", { class: "legend" }, series.map(s =>
@@ -868,11 +882,13 @@ function drawChart(box, tip, width, { times, breakBefore, series, yMax, format, 
     svg.append(label);
   });
 
-  // The lines. A sample with no value, or a marked break, stops the line; a
-  // sample on its own gets a dot so it still shows.
+  // The lines. Across a marked break (the page was closed) the line carries
+  // on as a faint dotted link, so each team still reads as one line. A
+  // missing value stops the line; a sample on its own gets a dot.
   const ends = [];
   for (const s of series) {
     let path = "";
+    let gapPath = "";
     let runLength = 0;
     let lastIndex = -1;
     const flushLone = () => {
@@ -881,12 +897,22 @@ function drawChart(box, tip, width, { times, breakBefore, series, yMax, format, 
     s.values.forEach((v, i) => {
       if (v === null || v === undefined) { flushLone(); runLength = 0; return; }
       const broken = runLength === 0 || breakBefore[i];
+      if (broken && runLength > 0) {
+        gapPath += `M${x(times[lastIndex]).toFixed(1)},${y(s.values[lastIndex]).toFixed(1)}` +
+          `L${x(times[i]).toFixed(1)},${y(v).toFixed(1)}`;
+      }
       if (broken) { flushLone(); runLength = 0; }
       path += `${broken ? "M" : "L"}${x(times[i]).toFixed(1)},${y(v).toFixed(1)}`;
       runLength += 1;
       lastIndex = i;
     });
     flushLone();
+    if (gapPath) {
+      svg.append(svgEl("path", {
+        d: gapPath, fill: "none", "stroke-width": 2, "stroke-linecap": "round",
+        "stroke-dasharray": "0.5 5", opacity: 0.6, style: `stroke:${s.color}`,
+      }));
+    }
     if (path) {
       svg.append(svgEl("path", {
         d: path, fill: "none", "stroke-width": 2,
@@ -1013,7 +1039,7 @@ function trendRow(row) {
     el("div", { class: "trend-head" }, [
       el("strong", {}, `${row.name} · trendlines`),
       el("span", { class: "muted", style: "font-size:12px" },
-        since ? `Recorded in this browser since ${since}, updated ${refreshNote}. Gaps are times the page was closed or in the background.`
+        since ? `Recorded in this browser since ${since}, updated ${refreshNote}. Dotted stretches are times nothing was recorded: the page was closed or the phone asleep.`
               : "The lines start with the next update."),
       el("button", { onclick: (event) => { event.stopPropagation(); toggleTrends(row.teamId); } }, "Close"),
     ]),
@@ -1108,7 +1134,7 @@ function leagueTrendsCard(table) {
     el("h2", {}, "Playoff race and bottom-two fight"),
     el("div", { class: "muted note", style: "margin: -6px 0 12px" },
       "Only teams whose odds are still open, or were while this page was open. " +
-      "Recorded in this browser; gaps are times the page was closed or in the background."),
+      "Recorded in this browser; dotted stretches are times nothing was recorded (the page was closed or the phone asleep)."),
     el("div", { class: "trends" }, [
       leagueChart({
         title: "Playoff odds", ids: playoffIds, index: S_PLAYOFF, points, names, colourOf,
@@ -1128,6 +1154,7 @@ function leagueTrendsCard(table) {
 // ---------- Drawing the page ----------
 
 function draw(table) {
+  view.drawPending = false;
   const { rules, standings } = table;
   const playoffCut = rules.playoffTeamCount;
 
@@ -1176,10 +1203,11 @@ function draw(table) {
     ]),
     el("div", { class: "card table-scroll" }, el("table", {}, [
       el("thead", {}, el("tr", {}, [
-        el("th", { class: "num" }, "#"), el("th", { class: "hide-sm" }, ""), el("th", {}, "Team"), el("th", {}, "Rec"),
-        el("th", {}, "This week"), el("th", { class: "num hide-sm" }, "PF"),
-        el("th", { class: "num" }, "Playoffs"), el("th", { class: "num" }, "Btm 2"),
-        el("th", { class: "hide-sm" }, "Status"),
+        el("th", { class: "num c-pos" }, "#"), el("th", { class: "hide-sm c-move" }, ""),
+        el("th", { class: "c-team" }, "Team"), el("th", { class: "c-rec" }, "Rec"),
+        el("th", { class: "c-week" }, "This week"), el("th", { class: "num hide-sm c-pf" }, "PF"),
+        el("th", { class: "num c-playoffs" }, "Playoffs"), el("th", { class: "num c-bottom" }, "Btm 2"),
+        el("th", { class: "hide-sm c-status" }, "Status"),
       ])),
       el("tbody", { id: "standings-body" }),
     ])),
@@ -1220,8 +1248,22 @@ function showError(message) {
 
 // ---------- Data: live from ESPN, or the demo feed ----------
 
+// A request that hangs (it happens on mobile data) is given up after this
+// long, so the next refresh can try again.
+const FETCH_TIMEOUT_MS = 15000;
+
 async function fetchEspn() {
-  const response = await fetch(ESPN_URL, { cache: "no-store" });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  let response;
+  try {
+    response = await fetch(ESPN_URL, { cache: "no-store", signal: controller.signal });
+  } catch (error) {
+    if (error.name === "AbortError") throw new Error("ESPN took too long to answer.");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
   if (!response.ok) throw new Error(`ESPN answered ${response.status}.`);
   let payload = await response.json();
   if (Array.isArray(payload)) payload = payload[0] || {};
@@ -1298,7 +1340,10 @@ async function refresh() {
     view.lastTable = buildLiveTable(payload);
     recordTrends(view.lastTable);
     showError("");
-    draw(view.lastTable);
+    // In a background tab the scores are still recorded for the trendlines,
+    // and the page is drawn when it is looked at again.
+    if (document.hidden) view.drawPending = true;
+    else draw(view.lastTable);
   } catch (error) {
     showError(`Couldn't load live scores: ${error.message} Retrying in 30 seconds.`);
   } finally {
@@ -1306,12 +1351,18 @@ async function refresh() {
   }
 }
 
+// The live table keeps refreshing in a background tab, so its trendlines
+// have no gap; phones may still pause it when the screen is off or another
+// app is open. The demo only runs while it is watched.
 refresh();
 setInterval(() => {
-  if (!document.hidden && !view.paused) refresh();
+  if (view.paused || (DEMO && document.hidden)) return;
+  refresh();
 }, DEMO ? DEMO_TICK_MS : REFRESH_MS);
 document.addEventListener("visibilitychange", () => {
-  if (!DEMO && !document.hidden && !view.paused) refresh();
+  if (document.hidden) return;
+  if (view.drawPending && view.lastTable) draw(view.lastTable);
+  if (!DEMO && !view.paused) refresh();
 });
 </script>
 </body>
