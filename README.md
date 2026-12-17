@@ -8,5 +8,10 @@ the bottom two are marked. It refreshes every 30 seconds.
 Playoff and bottom-two odds come from simulating what is left of the week from
 each team's live projection.
 
+Click a team for its trendlines: this week's score against its opponent, and
+how its playoff and bottom-two odds have moved. ESPN keeps no history of live
+scores, so the page records each refresh in your browser for the current week;
+the lines cover the time the page has been open there.
+
 One static file, no server, no keys. Another public league can be shown with
 `?league=<id>&season=<year>` on the URL.
