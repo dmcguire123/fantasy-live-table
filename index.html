@@ -116,6 +116,10 @@
     th, td { padding: 7px 5px; }
     th { font-size: 10px; letter-spacing: 0; }
   }
+  /* Phones, held either way, get one chart on top of the other. */
+  @media (max-width: 900px) {
+    .trends { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
