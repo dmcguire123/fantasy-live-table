@@ -10,6 +10,8 @@
     --text: #e8edf3; --muted: #93a0b0; --accent: #4f9cf9;
     --good: #35c06d; --bad: #e8544a; --warn: #e0a634; --radius: 10px;
     --series-1: #338ced; --series-2: #e76624;
+    --team-1: #338ced; --team-2: #e76624; --team-3: #00a888; --team-4: #d28e05;
+    --team-5: #e24d8b; --team-6: #0aac23; --team-7: #9887ef; --team-8: #eb6263;
   }
   @media (prefers-color-scheme: light) {
     :root {
@@ -17,6 +19,8 @@
       --text: #151a20; --muted: #5b6b7c; --accent: #1f6fd0;
       --good: #1e9e55; --bad: #d23a30; --warn: #b7800f;
       --series-1: #257de0; --series-2: #e76624;
+      --team-1: #257de0; --team-2: #e76624; --team-3: #00b894; --team-4: #f2a600;
+      --team-5: #ee7fac; --team-6: #008a17; --team-7: #6a4ce2; --team-8: #ec4647;
     }
   }
   * { box-sizing: border-box; }
@@ -639,10 +643,11 @@ function slideToNewOrder(table, moverIds) {
 // points, its projection, and its playoff and bottom-two odds. ESPN keeps no
 // history of live scores, so the samples are kept in this browser for the
 // week being played: a trendline covers the time this page has been open
-// here. Demo mode keeps them in memory only.
+// here. Alongside them are the spans of time the page was open, so the lines
+// can break where it was closed. Demo mode keeps it all in memory only.
 const TREND_KEY_PREFIX = `liveTable:${LEAGUE_ID}:${SEASON}:`;
-const TREND_MAX_SAMPLES = 720;
-const trendData = { week: null, teams: {} };
+const TREND_MAX_SAMPLES = 1200;
+const trendData = { week: null, teams: {}, spans: [] };
 
 // A sample is [time, points, opponent points, projected, playoff odds,
 // bottom-two odds, last time these values were seen].
@@ -650,7 +655,7 @@ const S_TIME = 0, S_POINTS = 1, S_OPPONENT = 2, S_PROJECTED = 3, S_PLAYOFF = 4, 
 const S_VALUES = 6;
 
 function trendKey(week) {
-  return `${TREND_KEY_PREFIX}week${week}`;
+  return `${TREND_KEY_PREFIX}week${week}:v2`;
 }
 
 // Start the week's samples from what this browser saved, and drop other
@@ -658,23 +663,29 @@ function trendKey(week) {
 function loadTrends(week) {
   trendData.week = week;
   trendData.teams = {};
+  trendData.spans = [];
   if (DEMO) return;
   try {
     const saved = JSON.parse(localStorage.getItem(trendKey(week)) || "{}");
-    if (saved && typeof saved === "object") trendData.teams = saved;
+    if (saved && saved.teams && Array.isArray(saved.spans)) {
+      trendData.teams = saved.teams;
+      trendData.spans = saved.spans;
+    }
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const key = localStorage.key(i);
       if (key && key.startsWith(TREND_KEY_PREFIX) && key !== trendKey(week)) localStorage.removeItem(key);
     }
   } catch (error) {
     trendData.teams = {};
+    trendData.spans = [];
   }
 }
 
 function saveTrends() {
   if (DEMO) return;
   try {
-    localStorage.setItem(trendKey(trendData.week), JSON.stringify(trendData.teams));
+    localStorage.setItem(trendKey(trendData.week),
+      JSON.stringify({ teams: trendData.teams, spans: trendData.spans }));
   } catch (error) {
     // Storage is full or blocked: the lines still work until the page closes.
   }
@@ -699,6 +710,12 @@ function recordTrends(table) {
   const week = table.rules.currentPeriod;
   if (trendData.week !== week) loadTrends(week);
   const now = Date.now();
+
+  // The page has been open since the last refresh, or it was closed in between.
+  const span = trendData.spans[trendData.spans.length - 1];
+  if (span && now - span[1] < gapAfterMs()) span[1] = now;
+  else trendData.spans.push([now, now]);
+
   for (const row of table.standings) {
     const playing = Boolean(row.opponentName);
     const sample = [
@@ -722,10 +739,32 @@ function recordTrends(table) {
   saveTrends();
 }
 
-// Samples further apart than this mean the page was closed in between, so
+// Refreshes further apart than this mean the page was closed in between, so
 // the line breaks there instead of guessing what happened.
 function gapAfterMs() {
   return 3 * (DEMO ? DEMO_TICK_MS : REFRESH_MS);
+}
+
+// Which open span a time falls in, or -1.
+function spanIndex(time) {
+  return trendData.spans.findIndex(([start, end]) => time >= start && time <= end);
+}
+
+// For each time, whether the line breaks before it: it does when the page
+// was closed between this time and the one before.
+function breaksFor(times) {
+  return times.map((t, i) => i > 0 && spanIndex(t) !== spanIndex(times[i - 1]));
+}
+
+// A team's samples as points to draw: a sample whose values held for a while
+// becomes two points, its first and last sighting, so it draws as a flat stretch.
+function trendPoints(teamId) {
+  const points = [];
+  for (const s of trendData.teams[teamId] || []) {
+    points.push(s);
+    if (s[S_UNTIL]) points.push([s[S_UNTIL], ...s.slice(1, S_VALUES)]);
+  }
+  return points;
 }
 
 
@@ -766,7 +805,7 @@ function shortName(name, length = 12) {
 // latest value at the end of each line, and a crosshair with every series'
 // value on hover. `series` is [{ name, color, dashed, values }], each values
 // array lined up with `times`; `breakBefore` marks where the line stops.
-function lineChart({ title, times, breakBefore, series, yMax, format }) {
+function lineChart({ title, times, breakBefore, series, yMax, format, height = CHART_HEIGHT, alwaysLabel = false }) {
   const tip = el("div", { class: "tip hidden" });
   const box = el("div", { class: "chart-box" });
   const chart = el("div", { class: "chart" }, [
@@ -783,17 +822,21 @@ function lineChart({ title, times, breakBefore, series, yMax, format }) {
     const width = Math.floor(entries[0].contentRect.width);
     if (width > 0 && width !== drawnWidth) {
       drawnWidth = width;
-      drawChart(box, tip, width, { times, breakBefore, series, yMax, format });
+      drawChart(box, tip, width, { times, breakBefore, series, yMax, format, height, alwaysLabel });
     }
   }).observe(box);
   return chart;
 }
 
-function drawChart(box, tip, width, { times, breakBefore, series, yMax, format }) {
-  const showEndLabels = width >= 360;
-  const margin = { top: 10, right: showEndLabels ? 104 : 10, bottom: 22, left: 40 };
+// alwaysLabel keeps the end labels on narrow screens, with shorter names,
+// for charts where the labels are how lines are told apart.
+function drawChart(box, tip, width, { times, breakBefore, series, yMax, format, height, alwaysLabel }) {
+  const narrow = width < 360;
+  const showEndLabels = !narrow || alwaysLabel;
+  const nameLength = narrow ? 8 : 12;
+  const margin = { top: 10, right: showEndLabels ? (narrow ? 84 : 104) : 10, bottom: 22, left: 40 };
   const plotWidth = Math.max(40, width - margin.left - margin.right);
-  const plotHeight = CHART_HEIGHT - margin.top - margin.bottom;
+  const plotHeight = height - margin.top - margin.bottom;
 
   const start = times[0];
   const end = times[times.length - 1];
@@ -801,7 +844,7 @@ function drawChart(box, tip, width, { times, breakBefore, series, yMax, format }
   const x = t => margin.left + (times.length > 1 ? ((t - start) / span) * plotWidth : plotWidth / 2);
   const y = v => margin.top + plotHeight - (v / yMax) * plotHeight;
 
-  const svg = svgEl("svg", { width, height: CHART_HEIGHT, viewBox: `0 0 ${width} ${CHART_HEIGHT}`, role: "img" });
+  const svg = svgEl("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img" });
 
   // Gridlines and y labels.
   const step = yMax === 1 ? 0.25 : niceStep(yMax, 4);
@@ -816,7 +859,7 @@ function drawChart(box, tip, width, { times, breakBefore, series, yMax, format }
   const tickTimes = times.length > 1 ? (plotWidth > 260 ? [start, start + span / 2, end] : [start, end]) : [start];
   tickTimes.forEach((t, i) => {
     const anchor = tickTimes.length === 1 ? "middle" : i === 0 ? "start" : i === tickTimes.length - 1 ? "end" : "middle";
-    const label = svgEl("text", { class: "axis-text", x: x(t), y: CHART_HEIGHT - 6, "text-anchor": anchor });
+    const label = svgEl("text", { class: "axis-text", x: x(t), y: height - 6, "text-anchor": anchor });
     label.textContent = timeLabel(t, span);
     svg.append(label);
   });
@@ -850,13 +893,19 @@ function drawChart(box, tip, width, { times, breakBefore, series, yMax, format }
     if (lastIndex >= 0) ends.push({ s, value: s.values[lastIndex], top: y(s.values[lastIndex]) });
   }
 
-  // The latest value at the end of each line, nudged apart so they never overlap.
+  // The latest value at the end of each line, nudged apart so they never
+  // overlap, and back up if they run past the bottom of the plot.
   if (showEndLabels) {
     ends.sort((a, b) => a.top - b.top);
     for (let i = 1; i < ends.length; i++) ends[i].top = Math.max(ends[i].top, ends[i - 1].top + 13);
+    const lowest = margin.top + plotHeight + 4;
+    if (ends.length && ends[ends.length - 1].top > lowest) {
+      ends[ends.length - 1].top = lowest;
+      for (let i = ends.length - 2; i >= 0; i--) ends[i].top = Math.min(ends[i].top, ends[i + 1].top - 13);
+    }
     for (const e of ends) {
       const label = svgEl("text", { class: "end-label", x: margin.left + plotWidth + 8, y: e.top + 4 });
-      label.textContent = `${format(e.value)} ${shortName(e.s.name)}`;
+      label.textContent = `${format(e.value)} ${shortName(e.s.name, nameLength)}`;
       svg.append(label);
     }
   }
@@ -915,23 +964,9 @@ function oddsFormat(v, axis) {
 // The row under a team that holds its two charts: this week's score race,
 // and how its playoff and bottom-two odds have moved.
 function trendRow(row) {
-  // A sample whose values held for a while is drawn as a flat stretch.
-  // A long wait between samples means the page was closed, so the line
-  // breaks there.
-  const saved = trendData.teams[row.teamId] || [];
-  const samples = [];
-  const breakBefore = [];
-  let lastSeen = null;
-  for (const s of saved) {
-    samples.push(s);
-    breakBefore.push(lastSeen !== null && s[S_TIME] - lastSeen > gapAfterMs());
-    if (s[S_UNTIL]) {
-      samples.push([s[S_UNTIL], ...s.slice(1, S_VALUES)]);
-      breakBefore.push(false);
-    }
-    lastSeen = s[S_UNTIL] || s[S_TIME];
-  }
+  const samples = trendPoints(row.teamId);
   const times = samples.map(s => s[S_TIME]);
+  const breakBefore = breaksFor(times);
   const column = index => samples.map(s => s[index]);
   const since = samples.length
     ? new Date(samples[0][S_TIME]).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })
@@ -983,6 +1018,106 @@ function trendRow(row) {
       : null,
     el("div", { class: "trends" }, charts),
   ]));
+}
+
+
+// ---------- Trendlines: the whole league ----------
+
+// At the bottom of the page: one chart of the playoff race and one of the
+// bottom-two fight, each with only the teams still in it. A team counts if
+// its odds were open (not 0% or 100%) at any point recorded, so a team that
+// escapes keeps its line and can be seen getting out.
+const LEAGUE_CHART_MAX_TEAMS = 6;
+const LEAGUE_CHART_HEIGHT = 220;
+const TEAM_COLOURS = 8;
+
+function oddsWereOpen(points, index) {
+  return points.some(p => p[index] !== null && p[index] > 0.005 && p[index] < 0.995);
+}
+
+// Every team's value at each of the given times: the value it last had then,
+// or null before its first sample.
+function valuesAt(points, times, index) {
+  const values = [];
+  let next = 0;
+  let current = null;
+  for (const t of times) {
+    while (next < points.length && points[next][S_TIME] <= t) current = points[next++][index];
+    values.push(current);
+  }
+  return values;
+}
+
+function leagueChart({ title, ids, index, points, names, colourOf, emptyText, moreText }) {
+  if (!ids.length) {
+    return el("div", { class: "chart" }, [el("h3", {}, title), el("div", { class: "muted note" }, emptyText)]);
+  }
+  const shown = ids.slice(0, LEAGUE_CHART_MAX_TEAMS);
+  const times = [...new Set(shown.flatMap(id => points[id].map(p => p[S_TIME])))].sort((a, b) => a - b);
+  const chart = lineChart({
+    title,
+    times,
+    breakBefore: breaksFor(times),
+    yMax: 1,
+    format: oddsFormat,
+    height: LEAGUE_CHART_HEIGHT,
+    alwaysLabel: true,
+    series: shown.map((id, i) => ({
+      name: names[id],
+      color: colourOf(id, i),
+      values: valuesAt(points[id], times, index),
+    })),
+  });
+  if (ids.length > shown.length) {
+    chart.append(el("div", { class: "muted note" }, moreText(ids.length - shown.length)));
+  }
+  return chart;
+}
+
+function leagueTrendsCard(table) {
+  const names = {};
+  const now = {};
+  const points = {};
+  for (const row of table.standings) {
+    names[row.teamId] = row.name;
+    now[row.teamId] = row;
+    points[row.teamId] = trendPoints(row.teamId);
+  }
+  const ids = Object.keys(points).map(Number);
+  if (!ids.some(id => points[id].length)) return null;
+
+  // Most likely first, so the legend reads like the table.
+  const playoffIds = ids.filter(id => oddsWereOpen(points[id], S_PLAYOFF))
+    .sort((a, b) => now[b].playoffOdds - now[a].playoffOdds);
+  const bottomIds = ids.filter(id => oddsWereOpen(points[id], S_BOTTOM))
+    .sort((a, b) => now[b].bottomOdds - now[a].bottomOdds);
+
+  // A team keeps the same colour in both charts. Should more than eight teams
+  // be on show at once, each chart colours its own lines in order instead.
+  const onShow = [...new Set([
+    ...playoffIds.slice(0, LEAGUE_CHART_MAX_TEAMS),
+    ...bottomIds.slice(0, LEAGUE_CHART_MAX_TEAMS),
+  ])].sort((a, b) => a - b);
+  const colourOf = (id, i) => `var(--team-${(onShow.length <= TEAM_COLOURS ? onShow.indexOf(id) : i) + 1})`;
+
+  return el("div", { class: "card" }, [
+    el("h2", {}, "Playoff race and bottom-two fight"),
+    el("div", { class: "muted note", style: "margin: -6px 0 12px" },
+      "Only teams whose odds are still open, or were while this page was open. " +
+      "Recorded in this browser; gaps are times the page was closed or in the background."),
+    el("div", { class: "trends" }, [
+      leagueChart({
+        title: "Playoff odds", ids: playoffIds, index: S_PLAYOFF, points, names, colourOf,
+        emptyText: "Every team's playoff place is settled.",
+        moreText: n => `${n} more ${n === 1 ? "team is" : "teams are"} still in the race: see the table.`,
+      }),
+      leagueChart({
+        title: "Bottom-two odds", ids: bottomIds, index: S_BOTTOM, points, names, colourOf,
+        emptyText: "No team is in the bottom-two fight.",
+        moreText: n => `${n} more ${n === 1 ? "team is" : "teams are"} in the fight: see the table.`,
+      }),
+    ]),
+  ]);
 }
 
 
@@ -1048,6 +1183,7 @@ function draw(table) {
       el("h2", {}, `Week ${rules.currentPeriod} matchups`),
       el("div", { class: "games" }, table.matchups.map(gameCard)),
     ]) : null,
+    leagueTrendsCard(table),
   );
 
   // Who has changed place since the last draw.
@@ -1117,6 +1253,7 @@ function demoSides() {
 function startDemoWeek() {
   demo.tick = 0;
   trendData.teams = {};
+  trendData.spans = [];
   for (const side of demoSides()) {
     // Real projections, except a near-empty lineup gets a normal one so the
     // demo has something to play with.
