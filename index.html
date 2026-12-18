@@ -1176,7 +1176,9 @@ function draw(table) {
 
   const app = document.getElementById("app");
   app.innerHTML = "";
-  app.append(
+  // Sections that are not shown are null; the browser would write those out
+  // as the word "null", so they are left out.
+  const sections = [
     DEMO ? el("div", { class: "card demo" }, [
       el("strong", {}, "Demo mode: these scores are made up. "),
       "Real teams and records, simulated points, so you can watch places change. ",
@@ -1216,7 +1218,8 @@ function draw(table) {
       el("div", { class: "games" }, table.matchups.map(gameCard)),
     ]) : null,
     leagueTrendsCard(table),
-  );
+  ];
+  app.append(...sections.filter(Boolean));
 
   // Who has changed place since the last draw.
   const previous = view.lastPositions;
