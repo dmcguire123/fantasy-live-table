@@ -93,7 +93,7 @@
   /* Trendlines: click a team and its charts open in a row under it. */
   tbody tr[data-team]:not(.trend-row) { cursor: pointer; }
   tbody tr[data-team]:not(.trend-row):hover td, tr.open td { background: var(--panel-2); }
-  tr.trend-row td { background: var(--panel-2); padding: 6px 12px 16px; cursor: default; }
+  tr.trend-row td { background: var(--panel-2); padding: 6px 12px 16px; cursor: default; hyphens: manual; }
   .trend-head { display: flex; gap: 10px; align-items: baseline; justify-content: space-between;
     flex-wrap: wrap; margin-bottom: 8px; }
   .trends { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
@@ -991,6 +991,22 @@ function oddsFormat(v, axis) {
   return axis ? Math.round(v * 100) + "%" : oddsPct(v);
 }
 
+// The panel spans only the columns on show: phones hide some, and spanning
+// those too would add empty columns that squeeze the team names.
+function visibleColumnCount() {
+  const headers = [...document.querySelectorAll("#app thead th")];
+  const shown = headers.filter(th => getComputedStyle(th).display !== "none").length;
+  return shown || 9;
+}
+
+// When the screen crosses the phone width, columns appear or disappear, so
+// an open panel is redrawn to match.
+window.matchMedia("(max-width: 700px)").addEventListener("change", () => {
+  if (view.openTeamId !== null && view.lastTable) {
+    fillBody(view.lastTable, view.lastTable.standings, new Set(), "");
+  }
+});
+
 // The row under a team that holds its two charts: this week's score race,
 // and how its playoff and bottom-two odds have moved.
 function trendRow(row) {
@@ -1035,7 +1051,7 @@ function trendRow(row) {
   }
 
   const refreshNote = DEMO ? "every simulated score" : "every 30 seconds";
-  return el("tr", { class: "trend-row", "data-team": `trend-${row.teamId}` }, el("td", { colspan: "9" }, [
+  return el("tr", { class: "trend-row", "data-team": `trend-${row.teamId}` }, el("td", { colspan: String(visibleColumnCount()) }, [
     el("div", { class: "trend-head" }, [
       el("strong", {}, `${row.name} · trendlines`),
       el("span", { class: "muted", style: "font-size:12px" },
