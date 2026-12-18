@@ -108,6 +108,8 @@
   .chart .end-label { fill: var(--text); font-size: 11px; }
   .chart .hair { stroke: var(--muted); stroke-width: 1; }
   .chart .hit { fill: transparent; cursor: crosshair; }
+  .chart .gap-band { fill: var(--line); opacity: 0.35; }
+  .chart .gap-mark { stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; }
   .tip { position: absolute; top: 24px; pointer-events: none; background: var(--panel); color: var(--text);
     border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 12px;
     white-space: nowrap; z-index: 3; box-shadow: 0 4px 14px rgba(0, 0, 0, .3); }
@@ -806,11 +808,79 @@ function niceStep(max, count) {
 
 // Time labels show the day once the line spans most of a day, and seconds
 // when it spans only a few minutes.
-function timeLabel(time, span) {
+// A line that runs past midnight shows the day too, since a squeezed break
+// can hide a whole night.
+function timeLabel(time, span, crossesDays = false) {
   const date = new Date(time);
   if (span > 20 * 3600 * 1000) return date.toLocaleString([], { weekday: "short", hour: "numeric" });
+  if (crossesDays) return date.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
   if (span < 10 * 60 * 1000) return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
   return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+// The time axis. Time the page was open is spread across the width; a break
+// where it was closed takes its true width only while that is narrow, and is
+// otherwise squeezed to GAP_PX, so a night away doesn't push the hours that
+// were recorded into one corner. Returns x(time) and the squeezed breaks.
+const GAP_PX = 14;
+
+function timeAxis(times, breakBefore, left, width) {
+  if (times.length < 2) return { x: () => left + width / 2, squeezed: [] };
+
+  // The axis as pieces end to end: stretches the page was open, and breaks.
+  const pieces = [];
+  let runStart = times[0];
+  for (let i = 1; i < times.length; i++) {
+    if (!breakBefore[i]) continue;
+    pieces.push({ t0: runStart, t1: times[i - 1], gap: false });
+    pieces.push({ t0: times[i - 1], t1: times[i], gap: true });
+    runStart = times[i];
+  }
+  pieces.push({ t0: runStart, t1: times[times.length - 1], gap: false });
+
+  // Time per pixel is set by the open stretches and the narrow breaks; any
+  // break that would come out wider than GAP_PX is squeezed to it, which
+  // leaves the rest more room, so this settles in a few rounds.
+  // With a great many breaks, each gets a narrower squeeze, so together
+  // they never take more than 40% of the width.
+  const breakCount = pieces.filter(p => p.gap).length;
+  const gapPx = Math.min(GAP_PX, (width * 0.4) / Math.max(breakCount, 1));
+  const duration = p => p.t1 - p.t0;
+  const squeeze = new Set();
+  let scale = 0;
+  for (let round = 0; round < pieces.length + 1; round++) {
+    const free = pieces.filter(p => !squeeze.has(p));
+    const freeTime = free.reduce((sum, p) => sum + duration(p), 0);
+    const room = width - squeeze.size * gapPx;
+    scale = freeTime > 0 ? room / freeTime : 0;
+    const tooWide = free.filter(p => p.gap && duration(p) * scale > gapPx);
+    if (!tooWide.length) break;
+    tooWide.forEach(p => squeeze.add(p));
+  }
+
+  // Lay the pieces out left to right. If every open stretch is a single
+  // sample, the breaks share the width evenly instead.
+  const evenWidth = scale === 0 ? width / Math.max(pieces.filter(p => p.gap).length, 1) : 0;
+  let at = left;
+  for (const p of pieces) {
+    const w = squeeze.has(p) ? gapPx : scale > 0 ? duration(p) * scale : p.gap ? evenWidth : 0;
+    p.x0 = at;
+    p.x1 = at + w;
+    at += w;
+  }
+
+  const x = t => {
+    if (t <= pieces[0].t0) return pieces[0].x0;
+    for (const p of pieces) {
+      if (t <= p.t1) {
+        const d = duration(p);
+        return d > 0 ? p.x0 + ((t - p.t0) / d) * (p.x1 - p.x0) : p.x1;
+      }
+    }
+    return pieces[pieces.length - 1].x1;
+  };
+  const squeezed = pieces.filter(p => squeeze.has(p)).map(p => ({ x0: p.x0, x1: p.x1, t0: p.t0, t1: p.t1 }));
+  return { x, squeezed };
 }
 
 function shortName(name, length = 12) {
@@ -859,7 +929,8 @@ function drawChart(box, tip, width, { times, breakBefore, series, yMax, format, 
   const start = times[0];
   const end = times[times.length - 1];
   const span = Math.max(end - start, 1);
-  const x = t => margin.left + (times.length > 1 ? ((t - start) / span) * plotWidth : plotWidth / 2);
+  const axis = timeAxis(times, breakBefore, margin.left, plotWidth);
+  const x = axis.x;
   const y = v => margin.top + plotHeight - (v / yMax) * plotHeight;
 
   const svg = svgEl("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img" });
@@ -873,14 +944,39 @@ function drawChart(box, tip, width, { times, breakBefore, series, yMax, format, 
     svg.append(label);
   }
 
-  // Time labels: the first and last sample, and one between when there is room.
-  const tickTimes = times.length > 1 ? (plotWidth > 260 ? [start, start + span / 2, end] : [start, end]) : [start];
-  tickTimes.forEach((t, i) => {
-    const anchor = tickTimes.length === 1 ? "middle" : i === 0 ? "start" : i === tickTimes.length - 1 ? "end" : "middle";
-    const label = svgEl("text", { class: "axis-text", x: x(t), y: height - 6, "text-anchor": anchor });
-    label.textContent = timeLabel(t, span);
+  // Squeezed breaks: a faint band where the page was closed, with a "//" on
+  // the time axis, so it is plain that time jumps there.
+  for (const gap of axis.squeezed) {
+    svg.append(svgEl("rect", {
+      class: "gap-band", x: gap.x0, y: margin.top, width: Math.max(gap.x1 - gap.x0, 1), height: plotHeight,
+    }));
+    const mid = (gap.x0 + gap.x1) / 2;
+    const base = margin.top + plotHeight;
+    for (const dx of [-2.5, 2.5]) {
+      svg.append(svgEl("line", { class: "gap-mark", x1: mid + dx - 2, y1: base + 4, x2: mid + dx + 2, y2: base - 4 }));
+    }
+  }
+
+  // Time labels: the first and last sample, and where the line picks up
+  // after each squeezed break, when there is room for them.
+  const crossesDays = new Date(start).toDateString() !== new Date(end).toDateString();
+  const ticks = [];
+  const addTick = (t, anchor) => {
+    const at = x(t);
+    if (ticks.some(tick => Math.abs(tick.at - at) < 72)) return;
+    ticks.push({ t, at, anchor });
+  };
+  if (times.length === 1) addTick(start, "middle");
+  else {
+    addTick(start, "start");
+    addTick(end, "end");
+    for (const gap of axis.squeezed) addTick(gap.t1, "middle");
+  }
+  for (const tick of ticks) {
+    const label = svgEl("text", { class: "axis-text", x: tick.at, y: height - 6, "text-anchor": tick.anchor });
+    label.textContent = timeLabel(tick.t, span, crossesDays);
     svg.append(label);
-  });
+  }
 
   // The lines. Across a marked break (the page was closed) the line carries
   // on as a faint dotted link, so each team still reads as one line. A
@@ -1055,7 +1151,7 @@ function trendRow(row) {
     el("div", { class: "trend-head" }, [
       el("strong", {}, `${row.name} · trendlines`),
       el("span", { class: "muted", style: "font-size:12px" },
-        since ? `Recorded in this browser since ${since}, updated ${refreshNote}. Dotted stretches are times nothing was recorded: the page was closed or the phone asleep.`
+        since ? `Recorded in this browser since ${since}, updated ${refreshNote}. Dotted stretches are times nothing was recorded: the page was closed or the phone asleep. Long ones are squeezed to a narrow band marked // on the time axis.`
               : "The lines start with the next update."),
       el("button", { onclick: (event) => { event.stopPropagation(); toggleTrends(row.teamId); } }, "Close"),
     ]),
@@ -1150,7 +1246,8 @@ function leagueTrendsCard(table) {
     el("h2", {}, "Playoff race and bottom-two fight"),
     el("div", { class: "muted note", style: "margin: -6px 0 12px" },
       "Only teams whose odds are still open, or were while this page was open. " +
-      "Recorded in this browser; dotted stretches are times nothing was recorded (the page was closed or the phone asleep)."),
+      "Recorded in this browser; dotted stretches are times nothing was recorded (the page was closed or the phone asleep), " +
+      "and long ones are squeezed to a narrow band marked // on the time axis."),
     el("div", { class: "trends" }, [
       leagueChart({
         title: "Playoff odds", ids: playoffIds, index: S_PLAYOFF, points, names, colourOf,

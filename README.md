@@ -13,7 +13,9 @@ how its playoff and bottom-two odds have moved. At the bottom of the page, two
 more charts show the playoff race and the bottom-two fight, with only the
 teams still in them. ESPN keeps no history of live scores, so the page records
 each refresh in your browser for the current week; the lines cover the time
-the page has been open there.
+the page has been open there. Long stretches when it was closed are squeezed to
+a narrow marked band, so a night away doesn't crowd the recorded hours into a
+corner.
 
 One static file, no server, no keys. Another public league can be shown with
 `?league=<id>&season=<year>` on the URL.
