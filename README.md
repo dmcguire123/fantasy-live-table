@@ -11,9 +11,15 @@ each team's live projection.
 Click a team for its trendlines: this week's score against its opponent, and
 how its playoff and bottom-two odds have moved. At the bottom of the page, two
 more charts show the playoff race and the bottom-two fight, with only the
-teams still in them. ESPN keeps no history of live scores, so the page records
-each refresh in your browser for the current week; the lines cover the time
-the page has been open there.
+teams still in them.
 
-One static file, no server, no keys. Another public league can be shown with
+ESPN keeps no history of live scores, so the score lines are recorded in your
+browser while the page is open. The odds history is shared: a scheduled
+GitHub Action (`.github/workflows/record-odds.yml`) works out every team's
+playoff and bottom-two odds every 5 minutes and saves any change to the
+`data` branch, which the page reads. The Action runs the odds code straight
+out of `index.html` (between its "shared with the odds recorder" markers), so
+the page and the history always agree.
+
+One static file, no server, no keys (the odds recorder runs on GitHub Actions). Another public league can be shown with
 `?league=<id>&season=<year>` on the URL.

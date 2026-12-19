@@ -145,6 +145,12 @@
 </div>
 
 <script>
+// ===== Start of the code shared with the odds recorder =====
+// From here to the matching "End" line, the code works out the live table
+// and its odds and touches nothing in the browser: the scheduled odds
+// recorder (scripts/record-odds.js) runs this same code, so the shared odds
+// history and this page always agree. Keep anything browser-only out of it.
+
 // ---------- Settings ----------
 
 // The league this page shows. A different public ESPN league can be shown
@@ -158,16 +164,11 @@ function defaultSeason() {
   return now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1;
 }
 
-const params = new URLSearchParams(location.search);
-const LEAGUE_ID = params.get("league") || DEFAULT_LEAGUE_ID;
-const SEASON = params.get("season") || String(defaultSeason());
-
-const ESPN_URL =
-  `https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/${SEASON}` +
-  `/segments/0/leagues/${LEAGUE_ID}` +
-  "?view=mTeam&view=mSettings&view=mMatchupScore&view=mScoreboard";
-
-const REFRESH_MS = 30000;
+function espnUrl(leagueId, season) {
+  return `https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/${season}` +
+    `/segments/0/leagues/${leagueId}` +
+    "?view=mTeam&view=mSettings&view=mMatchupScore&view=mScoreboard";
+}
 
 // How many simulated finishes the odds come from.
 const SIMULATIONS = 4000;
@@ -473,6 +474,19 @@ function buildLiveTable(payload) {
     })),
   };
 }
+
+
+// ===== End of the code shared with the odds recorder =====
+
+
+// ---------- Settings for this page ----------
+
+const params = new URLSearchParams(location.search);
+const LEAGUE_ID = params.get("league") || DEFAULT_LEAGUE_ID;
+const SEASON = params.get("season") || String(defaultSeason());
+const ESPN_URL = espnUrl(LEAGUE_ID, SEASON);
+
+const REFRESH_MS = 30000;
 
 
 // ---------- Drawing ----------
@@ -784,6 +798,93 @@ function trendPoints(teamId) {
 }
 
 
+// ---------- Shared odds history ----------
+
+// A scheduled job (.github/workflows/record-odds.yml) works out every team's
+// odds every few minutes and saves any change to the repository's "data"
+// branch. The odds charts use that shared history, so everyone sees the
+// whole week, not only the time their own page was open; while this page is
+// open, its own 30-second samples fill in the detail. Scores stay per browser.
+const SHARED_HISTORY_URL = "https://raw.githubusercontent.com/dmcguire123/fantasy-live-table/data/history";
+const SHARED_REFRESH_MS = 150000;
+const SHARED_FETCH_TIMEOUT_MS = 8000;
+
+// The job runs every 5 minutes and saves only changes, so a shared value is
+// taken to have held until shortly before the next one.
+const ODDS_HOLD_MS = 5.5 * 60 * 1000;
+
+// An odds point is [time, playoff odds, bottom-two odds].
+const O_TIME = 0, O_PLAYOFF = 1, O_BOTTOM = 2;
+
+const sharedOdds = { week: null, teams: null, checkedAt: 0 };
+
+// Only this page's own league has a shared history, and the demo has none.
+function sharedHistoryApplies() {
+  return !DEMO && LEAGUE_ID === DEFAULT_LEAGUE_ID;
+}
+
+function hasSharedOdds() {
+  return Boolean(sharedOdds.teams && Object.keys(sharedOdds.teams).length);
+}
+
+// Fetch the week's shared history, at most every couple of minutes. If it
+// can't be had, the charts fall back to this browser's own samples.
+async function loadSharedOdds(week) {
+  if (!sharedHistoryApplies()) return;
+  if (sharedOdds.week === week && Date.now() - sharedOdds.checkedAt < SHARED_REFRESH_MS) return;
+  if (sharedOdds.week !== week) sharedOdds.teams = null;
+  sharedOdds.week = week;
+  sharedOdds.checkedAt = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SHARED_FETCH_TIMEOUT_MS);
+  try {
+    // The query changes every couple of minutes so caches pass on new samples.
+    const version = Math.floor(Date.now() / SHARED_REFRESH_MS);
+    const response = await fetch(`${SHARED_HISTORY_URL}/${LEAGUE_ID}/${SEASON}-week${week}.json?v=${version}`,
+      { cache: "no-store", signal: controller.signal });
+    if (!response.ok) return;
+    const history = await response.json();
+    const teams = {};
+    for (const [time, odds] of history.samples || []) {
+      for (const [id, pair] of Object.entries(odds)) {
+        (teams[id] = teams[id] || []).push([time, pair[0], pair[1]]);
+      }
+    }
+    sharedOdds.teams = teams;
+  } catch (error) {
+    // Keep whatever was loaded before.
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// A team's odds over time: the shared history, with this browser's own
+// samples in its place wherever this page was open.
+function oddsPoints(teamId) {
+  const local = trendPoints(teamId).map(p => [p[S_TIME], p[S_PLAYOFF], p[S_BOTTOM]]);
+  const fromShared = ((sharedOdds.teams && sharedOdds.teams[teamId]) || [])
+    .filter(([time]) => spanIndex(time) === -1);
+  const merged = fromShared.concat(local).sort((a, b) => a[O_TIME] - b[O_TIME]);
+
+  const points = [];
+  for (const p of merged) {
+    const previous = points[points.length - 1];
+    const changed = previous && (p[O_PLAYOFF] !== previous[O_PLAYOFF] || p[O_BOTTOM] !== previous[O_BOTTOM]);
+    if (changed && p[O_TIME] - previous[O_TIME] > ODDS_HOLD_MS) {
+      points.push([p[O_TIME] - ODDS_HOLD_MS, previous[O_PLAYOFF], previous[O_BOTTOM]]);
+    }
+    points.push(p);
+  }
+  return points;
+}
+
+// With the shared history the odds lines have no gaps; without it, they
+// break where this page was closed, like the score lines.
+function oddsBreaks(times) {
+  return hasSharedOdds() ? times.map(() => false) : breaksFor(times);
+}
+
+
 // ---------- Trendlines: drawing ----------
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -1037,15 +1138,17 @@ function trendRow(row) {
       ],
     }));
   }
-  if (samples.length) {
+  const odds = oddsPoints(row.teamId);
+  if (odds.length) {
+    const oddsTimes = odds.map(p => p[O_TIME]);
     charts.push(lineChart({
-      title: "Odds",
-      times, breakBefore,
+      title: hasSharedOdds() ? "Odds (shared history)" : "Odds",
+      times: oddsTimes, breakBefore: oddsBreaks(oddsTimes),
       yMax: 1,
       format: oddsFormat,
       series: [
-        { name: "Playoffs", color: "var(--series-1)", values: column(S_PLAYOFF) },
-        { name: "Bottom two", color: "var(--series-2)", values: column(S_BOTTOM) },
+        { name: "Playoffs", color: "var(--series-1)", values: odds.map(p => p[O_PLAYOFF]) },
+        { name: "Bottom two", color: "var(--series-2)", values: odds.map(p => p[O_BOTTOM]) },
       ],
     }));
   }
@@ -1055,8 +1158,9 @@ function trendRow(row) {
     el("div", { class: "trend-head" }, [
       el("strong", {}, `${row.name} · trendlines`),
       el("span", { class: "muted", style: "font-size:12px" },
-        since ? `Recorded in this browser since ${since}, updated ${refreshNote}. Dotted stretches are times nothing was recorded: the page was closed or the phone asleep.`
-              : "The lines start with the next update."),
+        (since ? `Scores recorded in this browser since ${since}, updated ${refreshNote}. Dotted stretches are times nothing was recorded: the page was closed or the phone asleep.`
+               : "The lines start with the next update.") +
+        (hasSharedOdds() ? " Odds come from the shared history, recorded for everyone every few minutes." : "")),
       el("button", { onclick: (event) => { event.stopPropagation(); toggleTrends(row.teamId); } }, "Close"),
     ]),
     samples.length < 2
@@ -1103,7 +1207,7 @@ function leagueChart({ title, ids, index, points, names, colourOf, emptyText, mo
   const chart = lineChart({
     title,
     times,
-    breakBefore: breaksFor(times),
+    breakBefore: oddsBreaks(times),
     yMax: 1,
     format: oddsFormat,
     height: LEAGUE_CHART_HEIGHT,
@@ -1127,15 +1231,15 @@ function leagueTrendsCard(table) {
   for (const row of table.standings) {
     names[row.teamId] = row.name;
     now[row.teamId] = row;
-    points[row.teamId] = trendPoints(row.teamId);
+    points[row.teamId] = oddsPoints(row.teamId);
   }
   const ids = Object.keys(points).map(Number);
   if (!ids.some(id => points[id].length)) return null;
 
   // Most likely first, so the legend reads like the table.
-  const playoffIds = ids.filter(id => oddsWereOpen(points[id], S_PLAYOFF))
+  const playoffIds = ids.filter(id => oddsWereOpen(points[id], O_PLAYOFF))
     .sort((a, b) => now[b].playoffOdds - now[a].playoffOdds);
-  const bottomIds = ids.filter(id => oddsWereOpen(points[id], S_BOTTOM))
+  const bottomIds = ids.filter(id => oddsWereOpen(points[id], O_BOTTOM))
     .sort((a, b) => now[b].bottomOdds - now[a].bottomOdds);
 
   // A team keeps the same colour in both charts. Should more than eight teams
@@ -1149,16 +1253,19 @@ function leagueTrendsCard(table) {
   return el("div", { class: "card" }, [
     el("h2", {}, "Playoff race and bottom-two fight"),
     el("div", { class: "muted note", style: "margin: -6px 0 12px" },
-      "Only teams whose odds are still open, or were while this page was open. " +
-      "Recorded in this browser; dotted stretches are times nothing was recorded (the page was closed or the phone asleep)."),
+      hasSharedOdds()
+        ? "Only teams whose odds are still open, or were this week. The history is shared: recorded for " +
+          "everyone every few minutes, and every 30 seconds while this page is open."
+        : "Only teams whose odds are still open, or were while this page was open. " +
+          "Recorded in this browser; dotted stretches are times nothing was recorded (the page was closed or the phone asleep)."),
     el("div", { class: "trends" }, [
       leagueChart({
-        title: "Playoff odds", ids: playoffIds, index: S_PLAYOFF, points, names, colourOf,
+        title: "Playoff odds", ids: playoffIds, index: O_PLAYOFF, points, names, colourOf,
         emptyText: "Every team's playoff place is settled.",
         moreText: n => `${n} more ${n === 1 ? "team is" : "teams are"} still in the race: see the table.`,
       }),
       leagueChart({
-        title: "Bottom-two odds", ids: bottomIds, index: S_BOTTOM, points, names, colourOf,
+        title: "Bottom-two odds", ids: bottomIds, index: O_BOTTOM, points, names, colourOf,
         emptyText: "No team is in the bottom-two fight.",
         moreText: n => `${n} more ${n === 1 ? "team is" : "teams are"} in the fight: see the table.`,
       }),
@@ -1358,6 +1465,7 @@ async function refresh() {
     view.fetchedAt = new Date();
     view.lastTable = buildLiveTable(payload);
     recordTrends(view.lastTable);
+    await loadSharedOdds(view.lastTable.rules.currentPeriod);
     showError("");
     // In a background tab the scores are still recorded for the trendlines,
     // and the page is drawn when it is looked at again.
