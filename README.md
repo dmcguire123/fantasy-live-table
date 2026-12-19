@@ -14,7 +14,9 @@ more charts show the playoff race and the bottom-two fight, with only the
 teams still in them.
 
 ESPN keeps no history of live scores, so the score lines are recorded in your
-browser while the page is open. The odds history is shared: a scheduled
+browser while the page is open. Long stretches when it was closed are squeezed
+to a narrow marked band, so a night away doesn't crowd the recorded hours into
+a corner. The odds history is shared: a scheduled
 GitHub Action (`.github/workflows/record-odds.yml`) works out every team's
 playoff and bottom-two odds every 5 minutes and saves any change to the
 `data` branch, which the page reads. The Action runs the odds code straight
