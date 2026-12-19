@@ -5,20 +5,28 @@
 // changed. The page reads that file, so everyone sees the same odds
 // trendlines for the whole week, whether or not they had the page open.
 //
-// The odds are worked out by the page's own code, taken from index.html
-// between its "shared with the odds recorder" markers, so the two can never
-// disagree.
+// GitHub starts it at most every 5 minutes. During Sunday's games it keeps
+// going for the 5 minutes, recording every minute and saving each change to
+// the data branch straight away; the rest of the week it records once.
 //
-// Usage: node scripts/record-odds.js <data folder>
+// The odds, and when to record faster, come from the page's own code, taken
+// from index.html between its "shared with the odds recorder" markers, so
+// the two can never disagree.
+//
+// Usage: node scripts/record-odds.js <data folder, a clone of the data branch>
 
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+const { execFileSync } = require("child_process");
 
 const ROOT = path.join(__dirname, "..");
 const START_MARKER = "// ===== Start of the code shared with the odds recorder =====";
 const END_MARKER = "// ===== End of the code shared with the odds recorder =====";
 const FETCH_TIMEOUT_MS = 20000;
+
+// GitHub starts this job every 5 minutes at most.
+const RUN_SLOT_MS = 5 * 60 * 1000;
 
 
 // ---------- The page's own odds code ----------
@@ -31,7 +39,7 @@ function loadSharedCode() {
     throw new Error("index.html has lost its shared-code markers.");
   }
   const code = html.slice(start, end) +
-    "\nglobalThis.shared = { DEFAULT_LEAGUE_ID, defaultSeason, espnUrl, buildLiveTable };";
+    "\nglobalThis.shared = { DEFAULT_LEAGUE_ID, defaultSeason, espnUrl, buildLiveTable, recordingIntervalAt };";
   const context = vm.createContext({});
   vm.runInContext(code, context);
   return context.shared;
@@ -80,11 +88,9 @@ function round(value) {
 
 // ---------- Recording ----------
 
-async function main() {
-  const dataDir = process.argv[2];
-  if (!dataDir) throw new Error("Usage: node scripts/record-odds.js <data folder>");
-
-  const shared = loadSharedCode();
+// Record the odds once. Returns a description of the change, or null when
+// there is nothing new to save.
+async function recordOnce(shared, dataDir) {
   const league = shared.DEFAULT_LEAGUE_ID;
   const season = String(shared.defaultSeason());
   const payload = await fetchLeague(shared.espnUrl(league, season));
@@ -94,7 +100,7 @@ async function main() {
   // Once the regular season is over, every place is settled.
   if (week > table.rules.regularSeasonWeeks) {
     console.log(`Week ${week} is past the regular season: nothing to record.`);
-    return;
+    return null;
   }
 
   const odds = {};
@@ -110,11 +116,51 @@ async function main() {
   const last = history.samples[history.samples.length - 1];
   if (last && JSON.stringify(last[1]) === JSON.stringify(odds)) {
     console.log(`Week ${week}: odds unchanged.`);
-    return;
+    return null;
   }
   history.samples.push([Date.now(), odds]);
   writeHistory(file, history);
   console.log(`Week ${week}: recorded sample ${history.samples.length}.`);
+  return `Record week ${week} odds`;
+}
+
+// Commit and push the data folder, when it is a git clone (it is in the
+// workflow; a plain folder is fine for trying this out).
+function save(dataDir, message) {
+  if (!fs.existsSync(path.join(dataDir, ".git"))) return;
+  const git = (...args) => execFileSync("git", ["-C", dataDir, ...args], { stdio: "inherit" });
+  git("add", "-A");
+  git("-c", "user.name=github-actions[bot]",
+      "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+      "commit", "--quiet", "-m", message);
+  git("push", "--quiet", "origin", "data");
+}
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function main() {
+  const dataDir = process.argv[2];
+  if (!dataDir) throw new Error("Usage: node scripts/record-odds.js <data folder>");
+  const shared = loadSharedCode();
+
+  // One round normally; during Sunday's games, one a minute for the 5
+  // minutes until GitHub starts the next run. A round that fails (ESPN
+  // down, say) is skipped; the run fails only if every round does.
+  const startedAt = Date.now();
+  const every = shared.recordingIntervalAt(startedAt);
+  const rounds = Math.max(1, Math.floor(RUN_SLOT_MS / every));
+  let failures = 0;
+  for (let round = 0; round < rounds; round++) {
+    if (round > 0) await sleep(startedAt + round * every - Date.now());
+    try {
+      const change = await recordOnce(shared, dataDir);
+      if (change) save(dataDir, change);
+    } catch (error) {
+      failures += 1;
+      console.error(`Round ${round + 1} of ${rounds} failed: ${error.message}`);
+    }
+  }
+  if (failures === rounds) process.exit(1);
 }
 
 main().catch(error => {

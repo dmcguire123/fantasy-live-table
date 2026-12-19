@@ -184,6 +184,21 @@ const WEEKLY_SCORE_STDDEV = 27.0;
 // What a team scores in a week it has not started, when it has no games yet.
 const DEFAULT_WEEKLY_POINTS = 110.0;
 
+// How often the odds recorder saves the shared odds history: every minute
+// through Sunday's games, every five minutes the rest of the week. Sunday's
+// games run from 1pm to about midnight US Eastern time; 17:00 Sunday to
+// 05:00 Monday UTC covers that in both summer and winter time.
+const RECORD_EVERY_MS = 5 * 60 * 1000;
+const RECORD_EVERY_MS_SUNDAY = 60 * 1000;
+
+function recordingIntervalAt(time) {
+  const date = new Date(time);
+  const day = date.getUTCDay();
+  const hour = date.getUTCHours();
+  const sundayGames = (day === 0 && hour >= 17) || (day === 1 && hour < 5);
+  return sundayGames ? RECORD_EVERY_MS_SUNDAY : RECORD_EVERY_MS;
+}
+
 
 // ---------- Reading ESPN's payload ----------
 
@@ -808,12 +823,19 @@ function trendPoints(teamId) {
 // whole week, not only the time their own page was open; while this page is
 // open, its own 30-second samples fill in the detail. Scores stay per browser.
 const SHARED_HISTORY_URL = "https://raw.githubusercontent.com/dmcguire123/fantasy-live-table/data/history";
-const SHARED_REFRESH_MS = 150000;
 const SHARED_FETCH_TIMEOUT_MS = 8000;
 
-// The job runs every 5 minutes and saves only changes, so a shared value is
-// taken to have held until shortly before the next one.
-const ODDS_HOLD_MS = 5.5 * 60 * 1000;
+// The page checks for new shared samples as often as the recorder saves
+// them, but never more than once a minute, and at least every few minutes.
+function sharedRefreshMs() {
+  return Math.min(Math.max(recordingIntervalAt(Date.now()), 60 * 1000), 150 * 1000);
+}
+
+// The recorder saves only changes, so a shared value is taken to have held
+// until shortly before the next one: one recording interval, with a margin.
+function oddsHoldMs(time) {
+  return recordingIntervalAt(time) * 1.1;
+}
 
 // An odds point is [time, playoff odds, bottom-two odds].
 const O_TIME = 0, O_PLAYOFF = 1, O_BOTTOM = 2;
@@ -833,7 +855,7 @@ function hasSharedOdds() {
 // can't be had, the charts fall back to this browser's own samples.
 async function loadSharedOdds(week) {
   if (!sharedHistoryApplies()) return;
-  if (sharedOdds.week === week && Date.now() - sharedOdds.checkedAt < SHARED_REFRESH_MS) return;
+  if (sharedOdds.week === week && Date.now() - sharedOdds.checkedAt < sharedRefreshMs()) return;
   if (sharedOdds.week !== week) sharedOdds.teams = null;
   sharedOdds.week = week;
   sharedOdds.checkedAt = Date.now();
@@ -841,7 +863,7 @@ async function loadSharedOdds(week) {
   const timer = setTimeout(() => controller.abort(), SHARED_FETCH_TIMEOUT_MS);
   try {
     // The query changes every couple of minutes so caches pass on new samples.
-    const version = Math.floor(Date.now() / SHARED_REFRESH_MS);
+    const version = Math.floor(Date.now() / sharedRefreshMs());
     const response = await fetch(`${SHARED_HISTORY_URL}/${LEAGUE_ID}/${SEASON}-week${week}.json?v=${version}`,
       { cache: "no-store", signal: controller.signal });
     if (!response.ok) return;
@@ -872,8 +894,9 @@ function oddsPoints(teamId) {
   for (const p of merged) {
     const previous = points[points.length - 1];
     const changed = previous && (p[O_PLAYOFF] !== previous[O_PLAYOFF] || p[O_BOTTOM] !== previous[O_BOTTOM]);
-    if (changed && p[O_TIME] - previous[O_TIME] > ODDS_HOLD_MS) {
-      points.push([p[O_TIME] - ODDS_HOLD_MS, previous[O_PLAYOFF], previous[O_BOTTOM]]);
+    const hold = oddsHoldMs(p[O_TIME]);
+    if (changed && p[O_TIME] - previous[O_TIME] > hold) {
+      points.push([p[O_TIME] - hold, previous[O_PLAYOFF], previous[O_BOTTOM]]);
     }
     points.push(p);
   }
@@ -1256,7 +1279,7 @@ function trendRow(row) {
       el("span", { class: "muted", style: "font-size:12px" },
         (since ? `Scores recorded in this browser since ${since}, updated ${refreshNote}. Dotted stretches are times nothing was recorded: the page was closed or the phone asleep. Long ones are squeezed to a narrow band marked // on the time axis.`
                : "The lines start with the next update.") +
-        (hasSharedOdds() ? " Odds come from the shared history, recorded for everyone every few minutes." : "")),
+        (hasSharedOdds() ? " Odds come from the shared history, recorded for everyone every few minutes (every minute during Sunday's games)." : "")),
       el("button", { onclick: (event) => { event.stopPropagation(); toggleTrends(row.teamId); } }, "Close"),
     ]),
     samples.length < 2
@@ -1351,7 +1374,7 @@ function leagueTrendsCard(table) {
     el("div", { class: "muted note", style: "margin: -6px 0 12px" },
       hasSharedOdds()
         ? "Only teams whose odds are still open, or were this week. The history is shared: recorded for " +
-          "everyone every few minutes, and every 30 seconds while this page is open."
+          "everyone every few minutes (every minute during Sunday's games), and every 30 seconds while this page is open."
         : "Only teams whose odds are still open, or were while this page was open. " +
           "Recorded in this browser; dotted stretches are times nothing was recorded (the page was closed or the phone asleep), " +
           "and long ones are squeezed to a narrow band marked // on the time axis."),

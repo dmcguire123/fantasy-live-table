@@ -2,8 +2,10 @@ name: Record odds
 
 # Every 5 minutes, read the league from ESPN and save any change in the
 # teams' playoff and bottom-two odds to the shared history on the "data"
-# branch, which the page reads for its odds trendlines. GitHub runs
-# scheduled jobs on a best-effort basis, so some runs come late.
+# branch, which the page reads for its odds trendlines. During Sunday's
+# games each run records every minute for its 5 minutes (see
+# scripts/record-odds.js). GitHub runs scheduled jobs on a best-effort
+# basis, so some runs come late; one that comes early waits its turn.
 #
 # The history lives on its own branch because GitHub Pages publishes main:
 # recording never redeploys the site.
@@ -23,7 +25,7 @@ concurrency:
 jobs:
   record:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
 
@@ -39,18 +41,5 @@ jobs:
             git -C data-branch remote add origin "$remote"
           fi
 
-      - name: Record the odds
+      - name: Record the odds, saving each change to the data branch
         run: node scripts/record-odds.js data-branch
-
-      - name: Save any change
-        run: |
-          cd data-branch
-          git add -A
-          if git diff --cached --quiet; then
-            echo "Nothing new to save."
-            exit 0
-          fi
-          git -c user.name="github-actions[bot]" \
-              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-              commit --quiet -m "Record odds"
-          git push --quiet origin data

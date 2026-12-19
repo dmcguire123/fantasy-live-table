@@ -18,7 +18,8 @@ browser while the page is open. Long stretches when it was closed are squeezed
 to a narrow marked band, so a night away doesn't crowd the recorded hours into
 a corner. The odds history is shared: a scheduled
 GitHub Action (`.github/workflows/record-odds.yml`) works out every team's
-playoff and bottom-two odds every 5 minutes and saves any change to the
+playoff and bottom-two odds every 5 minutes (every minute during Sunday's
+games) and saves any change to the
 `data` branch, which the page reads. The Action runs the odds code straight
 out of `index.html` (between its "shared with the odds recorder" markers), so
 the page and the history always agree.
