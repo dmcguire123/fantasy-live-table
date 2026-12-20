@@ -996,16 +996,21 @@ function timeLabel(time, span, crossesDays = false) {
 // were recorded into one corner. Returns x(time) and the squeezed breaks.
 const GAP_PX = 14;
 
-function timeAxis(times, breakBefore, left, width) {
-  if (times.length < 2) return { x: () => left + width / 2, squeezed: [] };
+// A stretch this long where no line moved is squeezed like a break, so the
+// hours nothing happened don't crowd out the minutes when it did.
+const QUIET_MS = 45 * 60 * 1000;
 
-  // The axis as pieces end to end: stretches the page was open, and breaks.
+function timeAxis(times, breakBefore, quietBefore, left, width) {
+  if (times.length < 2) return { x: () => left + width / 2, squeezed: [], open: [] };
+
+  // The axis as pieces end to end: stretches with something to show, and
+  // breaks (nothing recorded) or quiet stretches (nothing changed) between.
   const pieces = [];
   let runStart = times[0];
   for (let i = 1; i < times.length; i++) {
-    if (!breakBefore[i]) continue;
+    if (!breakBefore[i] && !quietBefore[i]) continue;
     pieces.push({ t0: runStart, t1: times[i - 1], gap: false });
-    pieces.push({ t0: times[i - 1], t1: times[i], gap: true });
+    pieces.push({ t0: times[i - 1], t1: times[i], gap: true, quiet: !breakBefore[i] });
     runStart = times[i];
   }
   pieces.push({ t0: runStart, t1: times[times.length - 1], gap: false });
@@ -1051,8 +1056,34 @@ function timeAxis(times, breakBefore, left, width) {
     }
     return pieces[pieces.length - 1].x1;
   };
-  const squeezed = pieces.filter(p => squeeze.has(p)).map(p => ({ x0: p.x0, x1: p.x1, t0: p.t0, t1: p.t1 }));
-  return { x, squeezed };
+  const squeezed = pieces.filter(p => squeeze.has(p)).map(p => ({ x0: p.x0, x1: p.x1, t0: p.t0, t1: p.t1, quiet: p.quiet }));
+  const open = pieces.filter(p => !squeeze.has(p));
+  return { x, squeezed, open, scale };
+}
+
+// Round times (on the hour, half hour and so on) inside the stretches that
+// are drawn to scale, spaced to suit how much room the axis gives them.
+const TICK_STEPS = [5, 10, 15, 30, 60, 120, 180, 360, 720].map(m => m * 60 * 1000);
+
+function roundTicks(axis, withDay) {
+  if (!axis.scale) return [];
+  const step = TICK_STEPS.find(ms => ms * axis.scale >= 55);
+  if (!step) return [];
+  const ticks = [];
+  for (const piece of axis.open) {
+    // Line up with the local clock: offset by the time zone before rounding.
+    const offset = new Date(piece.t0).getTimezoneOffset() * 60000;
+    for (let t = Math.ceil((piece.t0 - offset) / step) * step + offset; t <= piece.t1; t += step) {
+      // With the day too, when the chart runs over more than one.
+      const date = new Date(t);
+      ticks.push([t, date.toLocaleString([], {
+        ...(withDay ? { weekday: "short" } : {}),
+        hour: "numeric",
+        ...(date.getMinutes() ? { minute: "2-digit" } : {}),
+      })]);
+    }
+  }
+  return ticks;
 }
 
 function shortName(name, length = 12) {
@@ -1101,7 +1132,10 @@ function drawChart(box, tip, width, { times, breakBefore, series, yMax, format, 
   const start = times[0];
   const end = times[times.length - 1];
   const span = Math.max(end - start, 1);
-  const axis = timeAxis(times, breakBefore, margin.left, plotWidth);
+  // Quiet: a long stretch between samples where every line holds its value.
+  const quietBefore = times.map((t, i) => i > 0 && !breakBefore[i] && t - times[i - 1] > QUIET_MS &&
+    series.every(s => s.values[i] === s.values[i - 1]));
+  const axis = timeAxis(times, breakBefore, quietBefore, margin.left, plotWidth);
   const x = axis.x;
   const y = v => margin.top + plotHeight - (v / yMax) * plotHeight;
 
@@ -1116,28 +1150,33 @@ function drawChart(box, tip, width, { times, breakBefore, series, yMax, format, 
     svg.append(label);
   }
 
-  // Squeezed breaks: a faint band where the page was closed, with a "//" on
-  // the time axis, so it is plain that time jumps there.
+  // Squeezed stretches get a "//" on the time axis, so it is plain that time
+  // jumps there; where the page was closed, a faint band too.
+  let lastMark = -Infinity;
   for (const gap of axis.squeezed) {
-    svg.append(svgEl("rect", {
-      class: "gap-band", x: gap.x0, y: margin.top, width: Math.max(gap.x1 - gap.x0, 1), height: plotHeight,
-    }));
+    if (!gap.quiet) {
+      svg.append(svgEl("rect", {
+        class: "gap-band", x: gap.x0, y: margin.top, width: Math.max(gap.x1 - gap.x0, 1), height: plotHeight,
+      }));
+    }
+    // Squeezes side by side share one mark.
     const mid = (gap.x0 + gap.x1) / 2;
+    if (mid - lastMark < 16) continue;
+    lastMark = mid;
     const base = margin.top + plotHeight;
     for (const dx of [-2.5, 2.5]) {
       svg.append(svgEl("line", { class: "gap-mark", x1: mid + dx - 2, y1: base + 4, x2: mid + dx + 2, y2: base - 4 }));
     }
   }
 
-  // Time labels: the first and last sample, and where the line picks up
-  // after each squeezed break, when there is room for them.
+  // Time labels: the first and last sample, round times in between, then
+  // where the line picks up after each squeezed stretch, when there is room.
   const crossesDays = new Date(start).toDateString() !== new Date(end).toDateString();
   const ticks = [];
   // A label is kept only if it clears every label already placed, judged by
   // its length (about 6.5px a character at this size) and which way it runs.
-  const addTick = (t, anchor) => {
+  const addTick = (t, anchor, text = timeLabel(t, span, crossesDays)) => {
     const at = x(t);
-    const text = timeLabel(t, span, crossesDays);
     const w = text.length * 6.5;
     const left = anchor === "start" ? at : anchor === "end" ? at - w : at - w / 2;
     const right = left + w;
@@ -1148,6 +1187,7 @@ function drawChart(box, tip, width, { times, breakBefore, series, yMax, format, 
   else {
     addTick(start, "start");
     addTick(end, "end");
+    roundTicks(axis, crossesDays).forEach(([t, text]) => addTick(t, "middle", text));
     for (const gap of axis.squeezed) addTick(gap.t1, "middle");
   }
   for (const tick of ticks) {
@@ -1347,13 +1387,14 @@ function trendRow(row) {
 // The words under a team's name in its panel: where the lines come from.
 function panelNote({ since, refreshNote, sharedScores, gaps }) {
   const gapNote = gaps
-    ? " Dotted stretches are times nothing was recorded: the page was closed or the phone asleep. Long ones are squeezed to a narrow band marked // on the time axis."
+    ? " Dotted stretches are times nothing was recorded: the page was closed or the phone asleep."
     : "";
+  const squeezeNote = " Long stretches with nothing recorded, or nothing changing, are squeezed to a narrow gap marked // on the time axis.";
   if (sharedScores) {
     return "Scores and odds come from the shared history, recorded for everyone every few minutes " +
-      `(every minute during Sunday's games), and ${refreshNote} while this page is open.` + gapNote;
+      `(every minute during Sunday's games), and ${refreshNote} while this page is open.` + gapNote + squeezeNote;
   }
-  return (since ? `Scores recorded in this browser since ${since}, updated ${refreshNote}.` + gapNote
+  return (since ? `Scores recorded in this browser since ${since}, updated ${refreshNote}.` + gapNote + squeezeNote
                 : "The lines start with the next update.") +
     (hasSharedOdds() ? " Odds come from the shared history, recorded for everyone every few minutes (every minute during Sunday's games)." : "");
 }
@@ -1419,7 +1460,10 @@ function leagueTrendsCard(table) {
   for (const row of table.standings) {
     names[row.teamId] = row.name;
     now[row.teamId] = row;
-    points[row.teamId] = oddsPoints(row.teamId);
+    // With a shared history, these charts start where it does: any earlier
+    // samples are only this browser's, and their gaps would crowd the axis.
+    const from = hasSharedOdds() ? sharedCoverageFrom(anyOdds) : -Infinity;
+    points[row.teamId] = oddsPoints(row.teamId).filter(p => p[O_TIME] >= from);
   }
   const ids = Object.keys(points).map(Number);
   if (!ids.some(id => points[id].length)) return null;
@@ -1443,7 +1487,8 @@ function leagueTrendsCard(table) {
     el("div", { class: "muted note", style: "margin: -6px 0 12px" },
       hasSharedOdds()
         ? "Only teams whose odds are still open, or were this week. The history is shared: recorded for " +
-          "everyone every few minutes (every minute during Sunday's games), and every 30 seconds while this page is open."
+          "everyone every few minutes (every minute during Sunday's games), and every 30 seconds while this page is open. " +
+          "Long stretches when nothing changed are squeezed to a narrow gap marked // on the time axis."
         : "Only teams whose odds are still open, or were while this page was open. " +
           "Recorded in this browser; dotted stretches are times nothing was recorded (the page was closed or the phone asleep), " +
           "and long ones are squeezed to a narrow band marked // on the time axis."),

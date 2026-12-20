@@ -27,7 +27,8 @@ the page and the history always agree. While the page is open it adds its own
 30-second samples. Where neither covers a stretch (other leagues, the demo, or
 before the shared history started), the line shows a dotted gap, and long
 ones are squeezed to a narrow marked band so a night away doesn't crowd the
-recorded hours into a corner.
+recorded hours into a corner. Long quiet stretches, when no line moved, are
+squeezed the same way, so the minutes when the odds were moving get the room.
 
 One static file, no server, no keys (the odds recorder runs on GitHub Actions). Another public league can be shown with
 `?league=<id>&season=<year>` on the URL.
