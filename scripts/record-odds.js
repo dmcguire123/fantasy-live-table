@@ -1,9 +1,10 @@
 // The odds recorder, run every few minutes by .github/workflows/record-odds.yml.
 //
 // It reads the league from ESPN, works out every team's playoff and
-// bottom-two odds, and adds them to this week's history file when they have
-// changed. The page reads that file, so everyone sees the same odds
-// trendlines for the whole week, whether or not they had the page open.
+// bottom-two odds, notes each team's score and projection, and adds them to
+// this week's history file when anything has changed. The page reads that
+// file, so everyone sees the same score and odds trendlines for the whole
+// week, whether or not they had the page open.
 //
 // The rest of the week, GitHub starts it every 5 minutes (in practice far
 // less often: GitHub's schedule is best-effort) and it records once. On game
@@ -75,7 +76,8 @@ async function fetchLeague(url) {
 // ---------- The history file ----------
 
 // One file a week: the teams' names, then one sample per change, each
-// [time, { teamId: [playoff odds, bottom-two odds] }].
+// [time, { teamId: [playoff odds, bottom-two odds] }], with three more values
+// for a team with a game: [..., points, opponent's points, projected].
 function historyPath(dataDir, league, season, week) {
   return path.join(dataDir, "history", league, `${season}-week${week}.json`);
 }
@@ -95,6 +97,10 @@ function writeHistory(file, history) {
 
 function round(value) {
   return Math.round(value * 10000) / 10000;
+}
+
+function roundPoints(value) {
+  return value === null || value === undefined ? null : Math.round(value * 100) / 100;
 }
 
 
@@ -118,7 +124,12 @@ async function recordOnce(shared, dataDir) {
   const odds = {};
   const names = {};
   for (const row of table.standings) {
-    odds[row.teamId] = [round(row.playoffOdds), round(row.bottomOdds)];
+    // With a game on: the score, the opponent's score and the projection too.
+    const entry = [round(row.playoffOdds), round(row.bottomOdds)];
+    if (row.opponentName) {
+      entry.push(roundPoints(row.livePoints), roundPoints(row.opponentPoints), roundPoints(row.liveProjected));
+    }
+    odds[row.teamId] = entry;
     names[row.teamId] = row.name;
   }
 
@@ -127,13 +138,13 @@ async function recordOnce(shared, dataDir) {
   history.teams = names;
   const last = history.samples[history.samples.length - 1];
   if (last && JSON.stringify(last[1]) === JSON.stringify(odds)) {
-    console.log(`Week ${week}: odds unchanged.`);
+    console.log(`Week ${week}: odds and scores unchanged.`);
     return null;
   }
   history.samples.push([Date.now(), odds]);
   writeHistory(file, history);
   console.log(`Week ${week}: recorded sample ${history.samples.length}.`);
-  return `Record week ${week} odds`;
+  return `Record week ${week} odds and scores`;
 }
 
 // Commit and push the data folder, when it is a git clone (it is in the

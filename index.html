@@ -821,7 +821,8 @@ function trendPoints(teamId) {
 // odds every few minutes and saves any change to the repository's "data"
 // branch. The odds charts use that shared history, so everyone sees the
 // whole week, not only the time their own page was open; while this page is
-// open, its own 30-second samples fill in the detail. Scores stay per browser.
+// open, its own 30-second samples fill in the detail. Each team's score and
+// projection are saved with the odds, so the score charts work the same way.
 const SHARED_HISTORY_URL = "https://raw.githubusercontent.com/dmcguire123/fantasy-live-table/data/history";
 const SHARED_FETCH_TIMEOUT_MS = 8000;
 
@@ -870,8 +871,11 @@ async function loadSharedOdds(week) {
     const history = await response.json();
     const teams = {};
     for (const [time, odds] of history.samples || []) {
-      for (const [id, pair] of Object.entries(odds)) {
-        (teams[id] = teams[id] || []).push([time, pair[0], pair[1]]);
+      // Each team's entry is [playoff, bottom two] or, when it has a game,
+      // [playoff, bottom two, points, opponent's points, projected].
+      for (const [id, v] of Object.entries(odds)) {
+        const at = v.length > 2 ? v[2] : null;
+        (teams[id] = teams[id] || []).push([time, at, at === null ? null : v[3], at === null ? null : v[4], v[0], v[1]]);
       }
     }
     sharedOdds.teams = teams;
@@ -882,31 +886,75 @@ async function loadSharedOdds(week) {
   }
 }
 
-// A team's odds over time: the shared history, with this browser's own
-// samples in its place wherever this page was open.
-function oddsPoints(teamId) {
-  const local = trendPoints(teamId).map(p => [p[S_TIME], p[S_PLAYOFF], p[S_BOTTOM]]);
+// A team's values over time, as [time, ...the values in columns]: the shared
+// history, with this browser's own samples in its place wherever this page
+// was open. The recorder saves only changes, so when a value changed across
+// a long gap between saved samples, it is held until just before the change.
+// Holds are only added where the shared history covers the gap.
+function mergedPoints(teamId, columns, include) {
+  const pick = p => [p[S_TIME], ...columns.map(i => p[i])];
+  const from = sharedCoverageFrom(include);
+  const local = trendPoints(teamId).filter(include).map(pick);
   const fromShared = ((sharedOdds.teams && sharedOdds.teams[teamId]) || [])
-    .filter(([time]) => spanIndex(time) === -1);
-  const merged = fromShared.concat(local).sort((a, b) => a[O_TIME] - b[O_TIME]);
+    .filter(p => include(p) && spanIndex(p[S_TIME]) === -1).map(pick);
+  const merged = fromShared.concat(local).sort((a, b) => a[0] - b[0]);
 
   const points = [];
   for (const p of merged) {
     const previous = points[points.length - 1];
-    const changed = previous && (p[O_PLAYOFF] !== previous[O_PLAYOFF] || p[O_BOTTOM] !== previous[O_BOTTOM]);
-    const hold = oddsHoldMs(p[O_TIME]);
-    if (changed && p[O_TIME] - previous[O_TIME] > hold) {
-      points.push([p[O_TIME] - hold, previous[O_PLAYOFF], previous[O_BOTTOM]]);
+    const changed = previous && p.some((v, i) => i > 0 && v !== previous[i]);
+    const hold = oddsHoldMs(p[0]);
+    if (changed && previous[0] >= from && p[0] - previous[0] > hold) {
+      points.push([p[0] - hold, ...previous.slice(1)]);
     }
     points.push(p);
   }
   return points;
 }
 
-// With the shared history the odds lines have no gaps; without it, they
-// break where this page was closed, like the score lines.
+// The shared history covers everything from its first sample with these
+// values on (it saves every change), or nothing at all.
+function sharedCoverageFrom(include) {
+  let from = Infinity;
+  for (const samples of Object.values(sharedOdds.teams || {})) {
+    const first = samples.find(include);
+    if (first && first[S_TIME] < from) from = first[S_TIME];
+  }
+  return from;
+}
+
+// For each time, whether the line breaks before it: only where the gap lies
+// outside both this page's open stretches and the shared history.
+function coveredBreaks(times, include) {
+  const from = sharedCoverageFrom(include);
+  return times.map((t, i) => i > 0 && times[i - 1] < from && spanIndex(t) !== spanIndex(times[i - 1]));
+}
+
+const anyOdds = () => true;
+const hasScore = p => p[S_POINTS] !== null && p[S_POINTS] !== undefined;
+
+// [time, playoff odds, bottom-two odds]
+function oddsPoints(teamId) {
+  return mergedPoints(teamId, [S_PLAYOFF, S_BOTTOM], anyOdds);
+}
+
 function oddsBreaks(times) {
-  return hasSharedOdds() ? times.map(() => false) : breaksFor(times);
+  return coveredBreaks(times, anyOdds);
+}
+
+// [time, points, opponent's points, projected]
+const P_TIME = 0, P_POINTS = 1, P_OPPONENT = 2, P_PROJECTED = 3;
+
+function scorePoints(teamId) {
+  return mergedPoints(teamId, [S_POINTS, S_OPPONENT, S_PROJECTED], hasScore);
+}
+
+function scoreBreaks(times) {
+  return coveredBreaks(times, hasScore);
+}
+
+function hasSharedScores() {
+  return sharedCoverageFrom(hasScore) !== Infinity;
 }
 
 
@@ -1237,22 +1285,24 @@ window.matchMedia("(max-width: 700px)").addEventListener("change", () => {
 // and how its playoff and bottom-two odds have moved.
 function trendRow(row) {
   const samples = trendPoints(row.teamId);
-  const times = samples.map(s => s[S_TIME]);
-  const breakBefore = breaksFor(times);
-  const column = index => samples.map(s => s[index]);
+  const scores = scorePoints(row.teamId);
+  const times = scores.map(s => s[P_TIME]);
+  const breakBefore = scoreBreaks(times);
+  const column = index => scores.map(s => s[index]);
+  const sharedScores = hasSharedScores();
   const since = samples.length
     ? new Date(samples[0][S_TIME]).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })
     : null;
 
   const charts = [];
-  if (samples.length && row.opponentName) {
-    const points = column(S_POINTS);
-    const opponent = column(S_OPPONENT);
-    const projected = column(S_PROJECTED);
+  if (scores.length && row.opponentName) {
+    const points = column(P_POINTS);
+    const opponent = column(P_OPPONENT);
+    const projected = column(P_PROJECTED);
     const highest = Math.max(10, ...points, ...opponent, ...projected.filter(v => v !== null));
     const step = niceStep(highest, 4);
     charts.push(lineChart({
-      title: "This week's score",
+      title: sharedScores ? "This week's score (shared history)" : "This week's score",
       times, breakBefore,
       yMax: Math.ceil(highest / step) * step,
       format: pointsFormat,
@@ -1283,16 +1333,29 @@ function trendRow(row) {
     el("div", { class: "trend-head" }, [
       el("strong", {}, `${row.name} · trendlines`),
       el("span", { class: "muted", style: "font-size:12px" },
-        (since ? `Scores recorded in this browser since ${since}, updated ${refreshNote}. Dotted stretches are times nothing was recorded: the page was closed or the phone asleep. Long ones are squeezed to a narrow band marked // on the time axis.`
-               : "The lines start with the next update.") +
-        (hasSharedOdds() ? " Odds come from the shared history, recorded for everyone every few minutes (every minute during Sunday's games)." : "")),
+        panelNote({ since, refreshNote, sharedScores, gaps: breakBefore.some(Boolean) })),
       el("button", { onclick: (event) => { event.stopPropagation(); toggleTrends(row.teamId); } }, "Close"),
     ]),
-    samples.length < 2
+    samples.length < 2 && times.length < 2
       ? el("div", { class: "muted note" }, "Only one update so far: the lines fill in as scores come in.")
       : null,
     el("div", { class: "trends" }, charts),
   ]));
+}
+
+
+// The words under a team's name in its panel: where the lines come from.
+function panelNote({ since, refreshNote, sharedScores, gaps }) {
+  const gapNote = gaps
+    ? " Dotted stretches are times nothing was recorded: the page was closed or the phone asleep. Long ones are squeezed to a narrow band marked // on the time axis."
+    : "";
+  if (sharedScores) {
+    return "Scores and odds come from the shared history, recorded for everyone every few minutes " +
+      `(every minute during Sunday's games), and ${refreshNote} while this page is open.` + gapNote;
+  }
+  return (since ? `Scores recorded in this browser since ${since}, updated ${refreshNote}.` + gapNote
+                : "The lines start with the next update.") +
+    (hasSharedOdds() ? " Odds come from the shared history, recorded for everyone every few minutes (every minute during Sunday's games)." : "");
 }
 
 
