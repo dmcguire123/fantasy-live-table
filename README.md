@@ -18,9 +18,12 @@ browser while the page is open. Long stretches when it was closed are squeezed
 to a narrow marked band, so a night away doesn't crowd the recorded hours into
 a corner. The odds history is shared: a scheduled
 GitHub Action (`.github/workflows/record-odds.yml`) works out every team's
-playoff and bottom-two odds every 5 minutes (every minute during Sunday's
-games) and saves any change to the
-`data` branch, which the page reads. The Action runs the odds code straight
+playoff and bottom-two odds and saves any change to the
+`data` branch, which the page reads. On game day (Sunday 12:00 UTC to Monday
+05:00 UTC) one run keeps going, recording every 5 minutes and then every minute
+through Sunday's games, handing over to a fresh run before GitHub's 6-hour
+limit; the rest of the week it records whenever GitHub's best-effort 5-minute
+schedule runs it. The Action runs the odds code straight
 out of `index.html` (between its "shared with the odds recorder" markers), so
 the page and the history always agree.
 

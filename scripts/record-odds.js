@@ -5,9 +5,12 @@
 // changed. The page reads that file, so everyone sees the same odds
 // trendlines for the whole week, whether or not they had the page open.
 //
-// GitHub starts it at most every 5 minutes. During Sunday's games it keeps
-// going for the 5 minutes, recording every minute and saving each change to
-// the data branch straight away; the rest of the week it records once.
+// The rest of the week, GitHub starts it every 5 minutes (in practice far
+// less often: GitHub's schedule is best-effort) and it records once. On game
+// day it keeps going instead, recording every 5 minutes until Sunday's games
+// start and every minute through them, saving each change to the data branch
+// straight away. GitHub stops a run after 6 hours, so shortly before that the
+// workflow starts the next run itself, until game day is over.
 //
 // The odds, and when to record faster, come from the page's own code, taken
 // from index.html between its "shared with the odds recorder" markers, so
@@ -25,8 +28,17 @@ const START_MARKER = "// ===== Start of the code shared with the odds recorder =
 const END_MARKER = "// ===== End of the code shared with the odds recorder =====";
 const FETCH_TIMEOUT_MS = 20000;
 
-// GitHub starts this job every 5 minutes at most.
-const RUN_SLOT_MS = 5 * 60 * 1000;
+// Game day, when one run keeps going and hands over to the next: Sunday
+// 12:00 UTC, five hours before the first games, to Monday 05:00 UTC, after
+// the last. A run hands over after this long, inside GitHub's 6-hour limit.
+const MAX_RUN_MS = (5 * 60 + 40) * 60 * 1000;
+
+function isGameDay(time) {
+  const date = new Date(time);
+  const day = date.getUTCDay();
+  const hour = date.getUTCHours();
+  return (day === 0 && hour >= 12) || (day === 1 && hour < 5);
+}
 
 
 // ---------- The page's own odds code ----------
@@ -138,28 +150,40 @@ function save(dataDir, message) {
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+// Tell the workflow whether to start the next run (see record-odds.yml).
+function setOutput(name, value) {
+  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
+}
+
 async function main() {
   const dataDir = process.argv[2];
   if (!dataDir) throw new Error("Usage: node scripts/record-odds.js <data folder>");
   const shared = loadSharedCode();
 
-  // One round normally; during Sunday's games, one a minute for the 5
-  // minutes until GitHub starts the next run. A round that fails (ESPN
+  // One round, or on game day a round every recording interval until game
+  // day ends or the run is nearly out of time. A round that fails (ESPN
   // down, say) is skipped; the run fails only if every round does.
   const startedAt = Date.now();
-  const every = shared.recordingIntervalAt(startedAt);
-  const rounds = Math.max(1, Math.floor(RUN_SLOT_MS / every));
+  let rounds = 0;
   let failures = 0;
-  for (let round = 0; round < rounds; round++) {
-    if (round > 0) await sleep(startedAt + round * every - Date.now());
+  for (;;) {
+    const roundAt = Date.now();
+    rounds += 1;
     try {
       const change = await recordOnce(shared, dataDir);
       if (change) save(dataDir, change);
     } catch (error) {
       failures += 1;
-      console.error(`Round ${round + 1} of ${rounds} failed: ${error.message}`);
+      console.error(`Round ${rounds} failed: ${error.message}`);
     }
+    const next = roundAt + shared.recordingIntervalAt(roundAt);
+    if (!isGameDay(next) || next - startedAt > MAX_RUN_MS) break;
+    await sleep(next - Date.now());
   }
+
+  const handOver = isGameDay(Date.now() + 60 * 1000);
+  setOutput("continue", handOver ? "true" : "false");
+  console.log(`${rounds} round(s), ${failures} failed.` + (handOver ? " Handing over to the next run." : ""));
   if (failures === rounds) process.exit(1);
 }
 

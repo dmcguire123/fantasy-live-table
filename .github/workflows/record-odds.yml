@@ -1,11 +1,16 @@
 name: Record odds
 
-# Every 5 minutes, read the league from ESPN and save any change in the
-# teams' playoff and bottom-two odds to the shared history on the "data"
-# branch, which the page reads for its odds trendlines. During Sunday's
-# games each run records every minute for its 5 minutes (see
-# scripts/record-odds.js). GitHub runs scheduled jobs on a best-effort
-# basis, so some runs come late; one that comes early waits its turn.
+# Read the league from ESPN and save any change in the teams' playoff and
+# bottom-two odds to the shared history on the "data" branch, which the page
+# reads for its odds trendlines.
+#
+# The rest of the week each run records once; GitHub's 5-minute schedule is
+# best-effort, so runs come far less often. On game day (Sunday 12:00 UTC to
+# Monday 05:00 UTC) one run keeps going, recording every 5 minutes and then
+# every minute through Sunday's games, and before GitHub's 6-hour limit
+# starts the next run itself (see scripts/record-odds.js). The schedule also
+# restarts game-day recording should a handover ever fail. A push that
+# changes the recorder starts a run straight away.
 #
 # The history lives on its own branch because GitHub Pages publishes main:
 # recording never redeploys the site.
@@ -14,9 +19,15 @@ on:
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/record-odds.yml"
+      - "scripts/record-odds.js"
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: record-odds
@@ -25,7 +36,7 @@ concurrency:
 jobs:
   record:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
 
@@ -42,4 +53,11 @@ jobs:
           fi
 
       - name: Record the odds, saving each change to the data branch
+        id: record
         run: node scripts/record-odds.js data-branch
+
+      - name: On game day, start the next run
+        if: steps.record.outputs.continue == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run record-odds.yml --ref main

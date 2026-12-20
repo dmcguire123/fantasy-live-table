@@ -1085,10 +1085,16 @@ function drawChart(box, tip, width, { times, breakBefore, series, yMax, format, 
   // after each squeezed break, when there is room for them.
   const crossesDays = new Date(start).toDateString() !== new Date(end).toDateString();
   const ticks = [];
+  // A label is kept only if it clears every label already placed, judged by
+  // its length (about 6.5px a character at this size) and which way it runs.
   const addTick = (t, anchor) => {
     const at = x(t);
-    if (ticks.some(tick => Math.abs(tick.at - at) < 72)) return;
-    ticks.push({ t, at, anchor });
+    const text = timeLabel(t, span, crossesDays);
+    const w = text.length * 6.5;
+    const left = anchor === "start" ? at : anchor === "end" ? at - w : at - w / 2;
+    const right = left + w;
+    if (ticks.some(tick => left < tick.right + 10 && right > tick.left - 10)) return;
+    ticks.push({ t, at, anchor, text, left, right });
   };
   if (times.length === 1) addTick(start, "middle");
   else {
@@ -1098,7 +1104,7 @@ function drawChart(box, tip, width, { times, breakBefore, series, yMax, format, 
   }
   for (const tick of ticks) {
     const label = svgEl("text", { class: "axis-text", x: tick.at, y: height - 6, "text-anchor": tick.anchor });
-    label.textContent = timeLabel(tick.t, span, crossesDays);
+    label.textContent = tick.text;
     svg.append(label);
   }
 
