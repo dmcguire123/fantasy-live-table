@@ -108,7 +108,6 @@
   .chart .end-label { fill: var(--text); font-size: 11px; }
   .chart .hair { stroke: var(--muted); stroke-width: 1; }
   .chart .hit { fill: transparent; cursor: crosshair; }
-  .chart .gap-band { fill: var(--line); opacity: 0.35; }
   .chart .gap-mark { stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; }
   .tip { position: absolute; top: 24px; pointer-events: none; background: var(--panel); color: var(--text);
     border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 12px;
@@ -1021,8 +1020,8 @@ async function loadSchedule(week) {
 // The words for what the time axis squeezes.
 function squeezeText() {
   return schedule.windows
-    ? "The time between games, and any long stretch with nothing recorded, is squeezed to a narrow gap marked // on the time axis."
-    : "Long stretches with nothing recorded, or nothing changing, are squeezed to a narrow gap marked // on the time axis.";
+    ? "The time between games is squeezed to a narrow gap marked // on the time axis."
+    : "Long stretches where nothing changed are squeezed to a narrow gap marked // on the time axis.";
 }
 
 
@@ -1073,11 +1072,13 @@ function timeAxis(times, breakBefore, quietBefore, windows, left, width) {
   const first = times[0];
   const last = times[times.length - 1];
 
-  // The stretches to squeeze: where nothing was recorded (breaks), and the
-  // time between games, or without a schedule, long quiet stretches.
+  // The stretches to squeeze: with the schedule, the time between games;
+  // without it, long stretches where nothing was recorded or nothing changed.
   const gaps = [];
-  times.forEach((t, i) => { if (i > 0 && breakBefore[i]) gaps.push({ t0: times[i - 1], t1: t, quiet: false }); });
   const inGames = (windows || []).some(([w0, w1]) => w0 < last && w1 > first);
+  if (!inGames) {
+    times.forEach((t, i) => { if (i > 0 && breakBefore[i]) gaps.push({ t0: times[i - 1], t1: t, quiet: false }); });
+  }
   if (inGames) {
     let at = first;
     for (const [w0, w1] of windows) {
@@ -1249,14 +1250,9 @@ function drawChart(box, tip, width, { times, breakBefore, series, yMax, format, 
   }
 
   // Squeezed stretches get a "//" on the time axis, so it is plain that time
-  // jumps there; where the page was closed, a faint band too.
+  // jumps there.
   let lastMark = -Infinity;
   for (const gap of axis.squeezed) {
-    if (!gap.quiet) {
-      svg.append(svgEl("rect", {
-        class: "gap-band", x: gap.x0, y: margin.top, width: Math.max(gap.x1 - gap.x0, 1), height: plotHeight,
-      }));
-    }
     // Squeezes side by side share one mark.
     const mid = (gap.x0 + gap.x1) / 2;
     if (mid - lastMark < 16) continue;
@@ -1295,38 +1291,25 @@ function drawChart(box, tip, width, { times, breakBefore, series, yMax, format, 
     svg.append(label);
   }
 
-  // The lines. Across a marked break (the page was closed) the line carries
-  // on as a faint dotted link, so each team still reads as one line. A
-  // missing value stops the line; a sample on its own gets a dot.
+  // The lines: one solid line per series, joining every sample. A missing
+  // value (no game that week) stops the line; a series with a single
+  // sample gets a dot.
   const ends = [];
   for (const s of series) {
     let path = "";
-    let gapPath = "";
-    let runLength = 0;
+    let drawing = false;
     let lastIndex = -1;
-    const flushLone = () => {
-      if (runLength === 1) svg.append(svgEl("circle", { cx: x(times[lastIndex]), cy: y(s.values[lastIndex]), r: 3, style: `fill:${s.color}` }));
-    };
+    let count = 0;
     s.values.forEach((v, i) => {
-      if (v === null || v === undefined) { flushLone(); runLength = 0; return; }
-      const broken = runLength === 0 || breakBefore[i];
-      if (broken && runLength > 0) {
-        gapPath += `M${x(times[lastIndex]).toFixed(1)},${y(s.values[lastIndex]).toFixed(1)}` +
-          `L${x(times[i]).toFixed(1)},${y(v).toFixed(1)}`;
-      }
-      if (broken) { flushLone(); runLength = 0; }
-      path += `${broken ? "M" : "L"}${x(times[i]).toFixed(1)},${y(v).toFixed(1)}`;
-      runLength += 1;
+      if (v === null || v === undefined) { drawing = false; return; }
+      path += `${drawing ? "L" : "M"}${x(times[i]).toFixed(1)},${y(v).toFixed(1)}`;
+      drawing = true;
       lastIndex = i;
+      count += 1;
     });
-    flushLone();
-    if (gapPath) {
-      svg.append(svgEl("path", {
-        d: gapPath, fill: "none", "stroke-width": 2, "stroke-linecap": "round",
-        "stroke-dasharray": "0.5 5", opacity: 0.6, style: `stroke:${s.color}`,
-      }));
-    }
-    if (path) {
+    if (count === 1) {
+      svg.append(svgEl("circle", { cx: x(times[lastIndex]), cy: y(s.values[lastIndex]), r: 3, style: `fill:${s.color}` }));
+    } else if (path) {
       svg.append(svgEl("path", {
         d: path, fill: "none", "stroke-width": 2,
         "stroke-linejoin": "round", "stroke-linecap": "round",
@@ -1472,7 +1455,7 @@ function trendRow(row) {
     el("div", { class: "trend-head" }, [
       el("strong", {}, `${row.name} · trendlines`),
       el("span", { class: "muted", style: "font-size:12px" },
-        panelNote({ since, refreshNote, sharedScores, gaps: breakBefore.some(Boolean) })),
+        panelNote({ since, refreshNote, sharedScores })),
       el("button", { onclick: (event) => { event.stopPropagation(); toggleTrends(row.teamId); } }, "Close"),
     ]),
     samples.length < 2 && times.length < 2
@@ -1484,16 +1467,13 @@ function trendRow(row) {
 
 
 // The words under a team's name in its panel: where the lines come from.
-function panelNote({ since, refreshNote, sharedScores, gaps }) {
-  const gapNote = gaps
-    ? " Dotted stretches are times nothing was recorded: the page was closed or the phone asleep."
-    : "";
+function panelNote({ since, refreshNote, sharedScores }) {
   const squeezeNote = " " + squeezeText();
   if (sharedScores) {
     return "Scores and odds come from the shared history, recorded for everyone every few minutes " +
-      `(every minute while games are on), and ${refreshNote} while this page is open.` + gapNote + squeezeNote;
+      `(every minute while games are on), and ${refreshNote} while this page is open.` + squeezeNote;
   }
-  return (since ? `Scores recorded in this browser since ${since}, updated ${refreshNote}.` + gapNote + squeezeNote
+  return (since ? `Scores recorded in this browser since ${since}, updated ${refreshNote}.` + squeezeNote
                 : "The lines start with the next update.") +
     (hasSharedOdds() ? " Odds come from the shared history, recorded for everyone every few minutes (every minute while games are on)." : "");
 }
@@ -1586,8 +1566,7 @@ function leagueTrendsCard(table) {
           "everyone every few minutes (every minute while games are on), and every 30 seconds while this page is open. " +
           squeezeText()
         : "Only teams whose odds are still open, or were while this page was open. " +
-          "Recorded in this browser; dotted stretches are times nothing was recorded (the page was closed or the phone asleep), " +
-          "and long ones are squeezed to a narrow band marked // on the time axis."),
+          "Recorded in this browser. " + squeezeText()),
     el("div", { class: "trends" }, [
       leagueChart({
         title: "Playoff odds", ids: playoffIds, index: O_PLAYOFF, points, names, colourOf,
