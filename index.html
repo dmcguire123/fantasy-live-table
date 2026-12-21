@@ -1020,7 +1020,7 @@ async function loadSchedule(week) {
 // The words for what the time axis squeezes.
 function squeezeText() {
   return schedule.windows
-    ? "The time between games is squeezed to a narrow gap marked // on the time axis."
+    ? "The time axis only covers the games, back to back: the hours between them are left out."
     : "Long stretches where nothing changed are squeezed to a narrow gap marked // on the time axis.";
 }
 
@@ -1068,7 +1068,7 @@ const GAP_PX = 14;
 const QUIET_MS = 45 * 60 * 1000;
 
 function timeAxis(times, breakBefore, quietBefore, windows, left, width) {
-  if (times.length < 2) return { x: () => left + width / 2, squeezed: [], open: [] };
+  if (times.length < 2) return { x: () => left + width / 2, squeezed: [], open: [], shownFrom: times[0], shownTo: times[0] };
   const first = times[0];
   const last = times[times.length - 1];
 
@@ -1119,10 +1119,12 @@ function timeAxis(times, breakBefore, quietBefore, windows, left, width) {
   // leaves the rest more room, so this settles in a few rounds.
   // With a great many breaks, each gets a narrower squeeze, so together
   // they never take more than 40% of the width.
+  // With the schedule, the time between games is left out altogether, so
+  // the games sit end to end and share the whole width.
   const breakCount = pieces.filter(p => p.gap).length;
-  const gapPx = Math.min(GAP_PX, (width * 0.4) / Math.max(breakCount, 1));
+  const gapPx = inGames ? 0 : Math.min(GAP_PX, (width * 0.4) / Math.max(breakCount, 1));
   const duration = p => p.t1 - p.t0;
-  const squeeze = new Set();
+  const squeeze = new Set(inGames ? pieces.filter(p => p.gap) : []);
   let scale = 0;
   for (let round = 0; round < pieces.length + 1; round++) {
     const free = pieces.filter(p => !squeeze.has(p));
@@ -1157,7 +1159,10 @@ function timeAxis(times, breakBefore, quietBefore, windows, left, width) {
   };
   const squeezed = pieces.filter(p => squeeze.has(p)).map(p => ({ x0: p.x0, x1: p.x1, t0: p.t0, t1: p.t1, quiet: p.quiet }));
   const open = pieces.filter(p => !squeeze.has(p));
-  return { x, squeezed, open, scale };
+  // The first and last times the axis gives room to.
+  const shownFrom = open.length ? open[0].t0 : first;
+  const shownTo = open.length ? open[open.length - 1].t1 : last;
+  return { x, squeezed, open, scale, shownFrom, shownTo };
 }
 
 // Round times (on the hour, half hour and so on) inside the stretches that
@@ -1250,9 +1255,11 @@ function drawChart(box, tip, width, { times, breakBefore, series, yMax, format, 
   }
 
   // Squeezed stretches get a "//" on the time axis, so it is plain that time
-  // jumps there.
+  // jumps there; time left out altogether (between games) gets none.
   let lastMark = -Infinity;
   for (const gap of axis.squeezed) {
+    // Left out altogether (games end to end): no mark.
+    if (gap.x1 - gap.x0 < 1) continue;
     // Squeezes side by side share one mark.
     const mid = (gap.x0 + gap.x1) / 2;
     if (mid - lastMark < 16) continue;
@@ -1263,11 +1270,9 @@ function drawChart(box, tip, width, { times, breakBefore, series, yMax, format, 
     }
   }
 
-  // Time labels: the first and last sample, where the line picks up after
-  // each squeezed stretch, then round times in between, when there is room.
   const crossesDays = new Date(start).toDateString() !== new Date(end).toDateString();
   const ticks = [];
-  // A label is kept only if it clears every label already placed, judged by
+  // Time labels. A label is kept only if it clears every label already placed, judged by
   // its length (about 6.5px a character at this size) and which way it runs.
   const addTick = (t, anchor, text = timeLabel(t, span, crossesDays)) => {
     const at = x(t);
@@ -1279,10 +1284,11 @@ function drawChart(box, tip, width, { times, breakBefore, series, yMax, format, 
   };
   if (times.length === 1) addTick(start, "middle");
   else {
-    addTick(start, "start");
-    addTick(end, "end");
-    // Labels after a squeeze (with the schedule, the kickoffs) start there.
+    // The end, the kickoffs (or where the line picks up after a squeeze),
+    // the start, then round times, as room allows.
+    addTick(axis.shownTo, "end");
     for (const gap of axis.squeezed) addTick(gap.t1, "start");
+    addTick(axis.shownFrom, "start");
     roundTicks(axis, crossesDays).forEach(([t, text]) => addTick(t, "middle", text));
   }
   for (const tick of ticks) {

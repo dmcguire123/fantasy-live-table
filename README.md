@@ -24,9 +24,8 @@ fresh run before GitHub's 6-hour limit; away from games it records whenever
 GitHub's best-effort 5-minute schedule runs it. The Action runs the odds code straight
 out of `index.html` (between its "shared with the odds recorder" markers), so
 the page and the history always agree. While the page is open it adds its own
-30-second samples. Each team is one solid line; the time between games is
-squeezed to a narrow gap marked // on the time axis, so the axis is given to
-the games themselves.
+30-second samples. Each team is one solid line, and the time axis only covers the
+games, back to back (by ESPN's schedule): the hours between them are left out.
 
 One static file, no server, no keys (the odds recorder runs on GitHub Actions). Another public league can be shown with
 `?league=<id>&season=<year>` on the URL.
