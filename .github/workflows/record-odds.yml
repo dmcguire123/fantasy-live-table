@@ -4,12 +4,12 @@ name: Record odds
 # bottom-two odds to the shared history on the "data" branch, which the page
 # reads for its odds trendlines.
 #
-# The rest of the week each run records once; GitHub's 5-minute schedule is
-# best-effort, so runs come far less often. On game day (Sunday 12:00 UTC to
-# Monday 05:00 UTC) one run keeps going, recording every 5 minutes and then
-# every minute through Sunday's games, and before GitHub's 6-hour limit
+# Away from games each run records once; GitHub's 5-minute schedule is
+# best-effort, so runs come far less often. While NFL games are on, or one
+# kicks off within 8 hours, one run keeps going, recording every 5 minutes
+# and then every minute through the games, and before GitHub's 6-hour limit
 # starts the next run itself (see scripts/record-odds.js). The schedule also
-# restarts game-day recording should a handover ever fail. A push that
+# restarts recording should a handover ever fail. A push that
 # changes the recorder starts a run straight away.
 #
 # The history lives on its own branch because GitHub Pages publishes main:

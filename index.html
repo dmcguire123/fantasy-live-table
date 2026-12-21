@@ -172,6 +172,32 @@ function espnUrl(leagueId, season) {
     "?view=mTeam&view=mSettings&view=mMatchupScore&view=mScoreboard";
 }
 
+// ESPN's NFL schedule: every pro team's games, with their kickoff times.
+function scheduleUrl(season) {
+  return `https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/${season}?view=proTeamSchedules_wl`;
+}
+
+// A game counts as on from kickoff to four hours later, overtime included.
+const GAME_LENGTH_MS = 4 * 3600 * 1000;
+
+// The week's games as stretches of time, [start, end], in order, with
+// games that overlap (Sunday's afternoon and evening ones) run together.
+function gameWindows(schedule, week) {
+  const kickoffs = new Set();
+  for (const team of (schedule && schedule.settings && schedule.settings.proTeams) || []) {
+    for (const game of (team.proGamesByScoringPeriod || {})[week] || []) {
+      if (game.date && !game.startTimeTBD) kickoffs.add(game.date);
+    }
+  }
+  const windows = [];
+  for (const start of [...kickoffs].sort((a, b) => a - b)) {
+    const last = windows[windows.length - 1];
+    if (last && start <= last[1]) last[1] = Math.max(last[1], start + GAME_LENGTH_MS);
+    else windows.push([start, start + GAME_LENGTH_MS]);
+  }
+  return windows;
+}
+
 // How many simulated finishes the odds come from.
 const SIMULATIONS = 4000;
 
@@ -184,19 +210,25 @@ const WEEKLY_SCORE_STDDEV = 27.0;
 // What a team scores in a week it has not started, when it has no games yet.
 const DEFAULT_WEEKLY_POINTS = 110.0;
 
-// How often the odds recorder saves the shared odds history: every minute
-// through Sunday's games, every five minutes the rest of the week. Sunday's
-// games run from 1pm to about midnight US Eastern time; 17:00 Sunday to
-// 05:00 Monday UTC covers that in both summer and winter time.
+// How often the odds recorder saves the shared history: every minute while
+// games are on (by the NFL schedule, see gameWindows), every five minutes
+// otherwise.
 const RECORD_EVERY_MS = 5 * 60 * 1000;
-const RECORD_EVERY_MS_SUNDAY = 60 * 1000;
+const RECORD_EVERY_MS_GAMES = 60 * 1000;
 
-function recordingIntervalAt(time) {
+// Whether games are on. Without the schedule, Sunday's games are assumed:
+// 1pm to about midnight US Eastern time, which 17:00 Sunday to 05:00 Monday
+// UTC covers in both summer and winter time.
+function gamesOnAt(time, windows) {
+  if (windows && windows.length) return windows.some(([start, end]) => time >= start && time < end);
   const date = new Date(time);
   const day = date.getUTCDay();
   const hour = date.getUTCHours();
-  const sundayGames = (day === 0 && hour >= 17) || (day === 1 && hour < 5);
-  return sundayGames ? RECORD_EVERY_MS_SUNDAY : RECORD_EVERY_MS;
+  return (day === 0 && hour >= 17) || (day === 1 && hour < 5);
+}
+
+function recordingIntervalAt(time, windows) {
+  return gamesOnAt(time, windows) ? RECORD_EVERY_MS_GAMES : RECORD_EVERY_MS;
 }
 
 
@@ -829,13 +861,13 @@ const SHARED_FETCH_TIMEOUT_MS = 8000;
 // The page checks for new shared samples as often as the recorder saves
 // them, but never more than once a minute, and at least every few minutes.
 function sharedRefreshMs() {
-  return Math.min(Math.max(recordingIntervalAt(Date.now()), 60 * 1000), 150 * 1000);
+  return Math.min(Math.max(recordingIntervalAt(Date.now(), schedule.windows), 60 * 1000), 150 * 1000);
 }
 
 // The recorder saves only changes, so a shared value is taken to have held
 // until shortly before the next one: one recording interval, with a margin.
 function oddsHoldMs(time) {
-  return recordingIntervalAt(time) * 1.1;
+  return recordingIntervalAt(time, schedule.windows) * 1.1;
 }
 
 // An odds point is [time, playoff odds, bottom-two odds].
@@ -958,6 +990,42 @@ function hasSharedScores() {
 }
 
 
+// ---------- The NFL schedule ----------
+
+// The trendlines' time axis gives its width to the times games are on, and
+// squeezes the hours between them. The demo makes up its own times, so it
+// does without; so does any page that can't get the schedule.
+const schedule = { week: null, windows: null, triedAt: 0 };
+const SCHEDULE_RETRY_MS = 10 * 60 * 1000;
+
+async function loadSchedule(week) {
+  if (DEMO) return;
+  if (schedule.week === week && (schedule.windows || Date.now() - schedule.triedAt < SCHEDULE_RETRY_MS)) return;
+  if (schedule.week !== week) schedule.windows = null;
+  schedule.week = week;
+  schedule.triedAt = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(scheduleUrl(SEASON), { signal: controller.signal });
+    if (!response.ok) return;
+    const windows = gameWindows(await response.json(), week);
+    if (windows.length) schedule.windows = windows;
+  } catch (error) {
+    // Without it, the axis squeezes long quiet stretches instead.
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// The words for what the time axis squeezes.
+function squeezeText() {
+  return schedule.windows
+    ? "The time between games, and any long stretch with nothing recorded, is squeezed to a narrow gap marked // on the time axis."
+    : "Long stretches with nothing recorded, or nothing changing, are squeezed to a narrow gap marked // on the time axis.";
+}
+
+
 // ---------- Trendlines: drawing ----------
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -1000,20 +1068,50 @@ const GAP_PX = 14;
 // hours nothing happened don't crowd out the minutes when it did.
 const QUIET_MS = 45 * 60 * 1000;
 
-function timeAxis(times, breakBefore, quietBefore, left, width) {
+function timeAxis(times, breakBefore, quietBefore, windows, left, width) {
   if (times.length < 2) return { x: () => left + width / 2, squeezed: [], open: [] };
+  const first = times[0];
+  const last = times[times.length - 1];
 
-  // The axis as pieces end to end: stretches with something to show, and
-  // breaks (nothing recorded) or quiet stretches (nothing changed) between.
-  const pieces = [];
-  let runStart = times[0];
-  for (let i = 1; i < times.length; i++) {
-    if (!breakBefore[i] && !quietBefore[i]) continue;
-    pieces.push({ t0: runStart, t1: times[i - 1], gap: false });
-    pieces.push({ t0: times[i - 1], t1: times[i], gap: true, quiet: !breakBefore[i] });
-    runStart = times[i];
+  // The stretches to squeeze: where nothing was recorded (breaks), and the
+  // time between games, or without a schedule, long quiet stretches.
+  const gaps = [];
+  times.forEach((t, i) => { if (i > 0 && breakBefore[i]) gaps.push({ t0: times[i - 1], t1: t, quiet: false }); });
+  const inGames = (windows || []).some(([w0, w1]) => w0 < last && w1 > first);
+  if (inGames) {
+    let at = first;
+    for (const [w0, w1] of windows) {
+      if (w0 > at) gaps.push({ t0: at, t1: Math.min(w0, last), quiet: true });
+      at = Math.max(at, w1);
+      if (at >= last) break;
+    }
+    if (at < last) gaps.push({ t0: at, t1: last, quiet: true });
+  } else {
+    times.forEach((t, i) => { if (i > 0 && quietBefore[i]) gaps.push({ t0: times[i - 1], t1: t, quiet: true }); });
   }
-  pieces.push({ t0: runStart, t1: times[times.length - 1], gap: false });
+
+  // Overlapping stretches run together; one with a break in it is a break.
+  const merged = [];
+  for (const g of gaps.filter(g => g.t1 > g.t0).sort((a, b) => a.t0 - b.t0)) {
+    const previous = merged[merged.length - 1];
+    if (previous && g.t0 <= previous.t1) {
+      previous.t1 = Math.max(previous.t1, g.t1);
+      previous.quiet = previous.quiet && g.quiet;
+    } else {
+      merged.push({ ...g });
+    }
+  }
+
+  // The axis as pieces end to end: stretches drawn to scale, and the
+  // stretches between them.
+  const pieces = [];
+  let from = first;
+  for (const g of merged) {
+    if (g.t0 > from) pieces.push({ t0: from, t1: g.t0, gap: false });
+    pieces.push({ t0: g.t0, t1: g.t1, gap: true, quiet: g.quiet });
+    from = g.t1;
+  }
+  if (from < last || !pieces.length) pieces.push({ t0: from, t1: last, gap: false });
 
   // Time per pixel is set by the open stretches and the narrow breaks; any
   // break that would come out wider than GAP_PX is squeezed to it, which
@@ -1135,7 +1233,7 @@ function drawChart(box, tip, width, { times, breakBefore, series, yMax, format, 
   // Quiet: a long stretch between samples where every line holds its value.
   const quietBefore = times.map((t, i) => i > 0 && !breakBefore[i] && t - times[i - 1] > QUIET_MS &&
     series.every(s => s.values[i] === s.values[i - 1]));
-  const axis = timeAxis(times, breakBefore, quietBefore, margin.left, plotWidth);
+  const axis = timeAxis(times, breakBefore, quietBefore, schedule.windows, margin.left, plotWidth);
   const x = axis.x;
   const y = v => margin.top + plotHeight - (v / yMax) * plotHeight;
 
@@ -1389,14 +1487,14 @@ function panelNote({ since, refreshNote, sharedScores, gaps }) {
   const gapNote = gaps
     ? " Dotted stretches are times nothing was recorded: the page was closed or the phone asleep."
     : "";
-  const squeezeNote = " Long stretches with nothing recorded, or nothing changing, are squeezed to a narrow gap marked // on the time axis.";
+  const squeezeNote = " " + squeezeText();
   if (sharedScores) {
     return "Scores and odds come from the shared history, recorded for everyone every few minutes " +
-      `(every minute during Sunday's games), and ${refreshNote} while this page is open.` + gapNote + squeezeNote;
+      `(every minute while games are on), and ${refreshNote} while this page is open.` + gapNote + squeezeNote;
   }
   return (since ? `Scores recorded in this browser since ${since}, updated ${refreshNote}.` + gapNote + squeezeNote
                 : "The lines start with the next update.") +
-    (hasSharedOdds() ? " Odds come from the shared history, recorded for everyone every few minutes (every minute during Sunday's games)." : "");
+    (hasSharedOdds() ? " Odds come from the shared history, recorded for everyone every few minutes (every minute while games are on)." : "");
 }
 
 
@@ -1460,10 +1558,7 @@ function leagueTrendsCard(table) {
   for (const row of table.standings) {
     names[row.teamId] = row.name;
     now[row.teamId] = row;
-    // With a shared history, these charts start where it does: any earlier
-    // samples are only this browser's, and their gaps would crowd the axis.
-    const from = hasSharedOdds() ? sharedCoverageFrom(anyOdds) : -Infinity;
-    points[row.teamId] = oddsPoints(row.teamId).filter(p => p[O_TIME] >= from);
+    points[row.teamId] = oddsPoints(row.teamId);
   }
   const ids = Object.keys(points).map(Number);
   if (!ids.some(id => points[id].length)) return null;
@@ -1487,8 +1582,8 @@ function leagueTrendsCard(table) {
     el("div", { class: "muted note", style: "margin: -6px 0 12px" },
       hasSharedOdds()
         ? "Only teams whose odds are still open, or were this week. The history is shared: recorded for " +
-          "everyone every few minutes (every minute during Sunday's games), and every 30 seconds while this page is open. " +
-          "Long stretches when nothing changed are squeezed to a narrow gap marked // on the time axis."
+          "everyone every few minutes (every minute while games are on), and every 30 seconds while this page is open. " +
+          squeezeText()
         : "Only teams whose odds are still open, or were while this page was open. " +
           "Recorded in this browser; dotted stretches are times nothing was recorded (the page was closed or the phone asleep), " +
           "and long ones are squeezed to a narrow band marked // on the time axis."),
@@ -1700,6 +1795,7 @@ async function refresh() {
     view.lastTable = buildLiveTable(payload);
     recordTrends(view.lastTable);
     await loadSharedOdds(view.lastTable.rules.currentPeriod);
+    await loadSchedule(view.lastTable.rules.currentPeriod);
     showError("");
     // In a background tab the scores are still recorded for the trendlines,
     // and the page is drawn when it is looked at again.
