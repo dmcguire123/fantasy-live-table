@@ -2202,7 +2202,7 @@ function playerCells(p) {
   const tag = CANT_PLAY[p.injury] ? "OUT" : p.injury === "DOUBTFUL" ? "D" : p.injury === "QUESTIONABLE" ? "Q" : "";
   const who = el("div", {}, [
     el("div", { class: "name", title: p.name }, [p.name, p.state === "pre" && tag ? el("span", { class: "inj" }, ` ${tag}`) : null]),
-    el("div", { class: "info" }, p.empty ? "No starter" : [el("span", { class: p.state === "pre" ? "own" : "" }, `${p.proTeam} `), el("span", { class: p.state === "in" ? "on" : "" }, p.detail)]),
+    el("div", { class: "info" }, p.empty ? "No starter" : [el("span", { class: p.state === "pre" || p.state === "in" ? "own" : "" }, `${p.proTeam} `), el("span", { class: p.state === "in" ? "on" : "" }, p.detail)]),
   ]);
   const waiting = p.state === "pre" || p.empty;
   const score = el("div", {}, [
