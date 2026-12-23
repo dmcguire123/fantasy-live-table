@@ -20,7 +20,8 @@ by side. Below are the bracket with title odds, the consolation games, and the
 final regular-season table on its own tab. Chances of winning come from both
 sides' live projections and how many points are still to come; how uncertain
 those points are was measured on this league's 2026 regular season
-(`VARIANCE_PER_POINT`). `?demo` plays the week at speed with made-up scores.
+(`VARIANCE_PER_POINT`). Game clocks come from
+ESPN's NFL scoreboard. `?demo` plays the week at speed with made-up scores.
 
 ESPN keeps no history of live scores, so the history is recorded and shared: a
 scheduled GitHub Action (`.github/workflows/record-odds.yml`) notes every
