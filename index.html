@@ -133,6 +133,134 @@
   @media (max-width: 900px) {
     .trends { grid-template-columns: 1fr; }
   }
+
+  /* ---- The playoffs view ---- */
+  .po { --home: var(--series-1); --away: var(--series-2); }
+  body.playoffs { --bg: #0b0e13; --panel: #141920; --panel-2: #1b212a; --line: #262e39; }
+  @media (prefers-color-scheme: light) {
+    body.playoffs { --bg: #f3f5f8; --panel: #ffffff; --panel-2: #f1f4f8; --line: #e2e7ee; }
+  }
+  body.playoffs .wrap { max-width: 1120px; }
+  body.playoffs > .wrap > header { display: none; }
+  .po section { margin-top: 28px; }
+  .po h2 { font-size: 17px; letter-spacing: -.01em; margin: 0 0 12px; }
+  .po .block { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+  .po-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px 20px; flex-wrap: wrap; padding: 6px 2px 0; }
+  .po-head .league { color: var(--muted); font-size: 14px; }
+  .po-head h1 { font-size: 30px; line-height: 1.15; letter-spacing: -.025em; margin: 2px 0 0; }
+  .po-status { color: var(--muted); font-size: 13px; }
+  .po-status strong { color: var(--text); font-weight: 600; }
+  .tabs { display: inline-flex; gap: 2px; margin: 16px 0 0; padding: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 11px; }
+  .tabs button { border: 0; font-family: inherit; padding: 7px 14px; font-size: 14px; font-weight: 600; color: var(--muted); border-radius: 8px; }
+  .tabs button[aria-selected="true"] { background: var(--panel-2); color: var(--text); }
+  .po button:focus-visible, .po summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .ties { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; margin-top: 18px; }
+  .ties.single { grid-template-columns: minmax(0, 720px); justify-content: center; }
+  .tie-top { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--muted); }
+  .tie-top strong { color: var(--text); font-weight: 600; }
+  .duel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }
+  .duel > div:last-child { text-align: right; }
+  .crest { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 11px;
+    background: var(--panel-2); font-weight: 700; font-size: 14px; overflow: hidden; }
+  .crest img { width: 100%; height: 100%; object-fit: contain; }
+  .who { font-weight: 600; line-height: 1.25; min-height: 2.5em; margin: 8px 0 4px; overflow-wrap: anywhere; }
+  .seed { color: var(--muted); font-weight: 500; }
+  .big { font-size: 42px; font-weight: 700; line-height: 1.05; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+  .big.behind { color: var(--muted); }
+  .big.scored { animation: scored 1.4s ease-out; }
+  @keyframes scored { from { color: var(--good); } }
+  .proj-line { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; margin-top: 3px; }
+  .odds-row { display: flex; justify-content: space-between; align-items: baseline; margin-top: 16px; font-variant-numeric: tabular-nums; }
+  .odds-row b { font-size: 17px; }
+  .odds-row span { color: var(--muted); font-size: 13px; }
+  .split { display: flex; gap: 2px; height: 8px; margin-top: 6px; }
+  .split i { display: block; min-width: 3px; }
+  .split i:first-child { background: var(--home); border-radius: 4px 0 0 4px; }
+  .split i:last-child { background: var(--away); border-radius: 0 4px 4px 0; }
+  .read { margin: 14px 0 0; line-height: 1.45; }
+  .alert { margin: 10px 0 0; padding: 8px 11px; border-radius: 10px; font-size: 13px; background: color-mix(in srgb, var(--warn) 14%, var(--panel)); }
+  .alert b { font-weight: 600; }
+
+  .stats { margin-top: 14px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .stat { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .stat > :last-child { text-align: right; }
+  .stat .label { color: var(--muted); font-size: 13px; text-align: center; }
+  .stat .best { font-weight: 700; }
+
+  .sub { font-size: 13px; font-weight: 600; margin: 18px 0 8px; }
+  .slot-row { display: grid; grid-template-columns: minmax(0, 1fr) 92px minmax(0, 1fr); gap: 8px; align-items: center; min-height: 26px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .slot-row .when { text-align: center; color: var(--muted); }
+  .slot-row .side { display: flex; align-items: center; gap: 7px; }
+  .slot-row .side:first-child { justify-content: flex-end; }
+  .slot-row i { display: block; height: 10px; min-width: 2px; }
+  .slot-row .side:first-child i { background: var(--home); border-radius: 4px 0 0 4px; }
+  .slot-row .side:last-child i { background: var(--away); border-radius: 0 4px 4px 0; }
+
+  .po details > summary { cursor: pointer; list-style: none; font-size: 14px; font-weight: 600; padding: 12px 0 0; margin-top: 14px; display: flex; justify-content: space-between; }
+  .po details > summary::-webkit-details-marker { display: none; }
+  .po details > summary::after { content: ""; width: 7px; height: 7px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); margin: 4px 4px 0 0; }
+  .po details[open] > summary::after { transform: rotate(-135deg); margin-top: 9px; }
+  .pl { display: grid; grid-template-columns: minmax(0, 1fr) 46px 44px 46px minmax(0, 1fr); gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); align-items: start; font-size: 14px; line-height: 1.3; }
+  .pl:first-of-type { border-top: 0; }
+  .pl .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pl .info { color: var(--muted); font-size: 12px; }
+  .pl > :nth-child(4) { text-align: left; } .pl > :nth-child(2) { text-align: right; }
+  .pl > :last-child { text-align: right; }
+  .pl .pts { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .pl .pts.none { color: var(--muted); font-weight: 400; }
+  .pl .pr { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .pl .pos { text-align: center; color: var(--muted); font-size: 11px; font-weight: 600; padding-top: 2px; }
+  .pl .on { color: var(--text); font-weight: 600; }
+  .pl .on::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--bad); margin-right: 5px; vertical-align: 1px; animation: pulse 1.6s infinite; }
+  .inj { color: var(--warn); font-weight: 700; font-size: 11px; }
+
+  .road { display: grid; grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr); align-items: center; }
+  .road .pair + .pair { margin-top: 14px; }
+  .pair { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--panel-2); }
+  .pair .t { display: flex; justify-content: space-between; gap: 8px; padding: 8px 11px; font-size: 14px; }
+  .pair .t + .t { border-top: 1px solid var(--line); }
+  .pair .t span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pair .t.up { font-weight: 700; } .pair .t.out { color: var(--muted); }
+  .pair .num { flex: none; }
+  .joins { align-self: stretch; display: flex; flex-direction: column; justify-content: center; position: relative; }
+  .joins::before { content: ""; position: absolute; left: 0; width: 50%; top: 22%; bottom: 22%; border: solid var(--line); border-width: 2px 2px 2px 0; border-radius: 0 10px 10px 0; }
+  .joins::after { content: ""; position: absolute; right: 0; width: 50%; top: 50%; border-top: 2px solid var(--line); }
+  .road .cap { color: var(--muted); font-size: 12px; margin: 0 0 6px; }
+  .title-odds { margin-top: 18px; display: grid; gap: 9px; }
+  .to { display: grid; grid-template-columns: minmax(0, 13em) minmax(0, 1fr) 44px; gap: 12px; align-items: center; font-size: 14px; }
+  .to .bar { height: 10px; } .to .bar i { display: block; height: 100%; min-width: 2px; background: var(--accent); border-radius: 0 4px 4px 0; }
+  .to b { text-align: right; font-variant-numeric: tabular-nums; }
+
+  .minis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+  .mini.block { padding: 13px 15px; border-radius: 14px; }
+  .mini .line { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; padding: 3px 0; font-variant-numeric: tabular-nums; }
+  .mini .line.up { font-weight: 700; }
+  .mini .line .p { color: var(--muted); font-weight: 400; min-width: 62px; text-align: right; }
+  .mini details > summary { margin-top: 6px; padding-top: 6px; font-size: 13px; color: var(--muted); font-weight: 500; }
+  .po .foot { color: var(--muted); font-size: 13px; margin-top: 28px; }
+  .po .foot p { margin: 8px 0 0; max-width: 70ch; }
+  .win-chart { margin-top: 20px; }
+  .champ { text-align: center; padding: 30px 18px; margin-top: 18px; }
+  .champ .crest { width: 64px; height: 64px; font-size: 22px; }
+  .champ .n { font-size: 28px; font-weight: 700; letter-spacing: -.02em; margin-top: 8px; }
+  .demo-bar { display: flex; gap: 10px; flex-wrap: wrap; justify-content: space-between; align-items: center; font-size: 13px;
+    padding: 9px 13px; margin-bottom: 12px; border-radius: 12px; background: color-mix(in srgb, var(--warn) 14%, var(--panel)); }
+  .demo-bar a { color: var(--text); }
+  @media (max-width: 820px) { .ties, .minis { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 480px) {
+    .po .block { padding: 15px 13px; }
+    .po-head h1 { font-size: 27px; }
+    .big { font-size: 38px; }
+    .pl { grid-template-columns: minmax(0, 1fr) 38px 34px 38px minmax(0, 1fr); gap: 4px; font-size: 13px; }
+    .road { grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr); }
+    .pair .t { padding: 7px 8px; font-size: 13px; line-height: 1.3; }
+    .pair .t span:first-child { white-space: normal; }
+    .to { grid-template-columns: minmax(0, 12.6em) minmax(0, 1fr) 40px; gap: 8px; }
+    .pl .own { display: none; }
+    .pl .info { font-size: 11.5px; white-space: nowrap; }
+  }
+  @media (prefers-reduced-motion: reduce) { .pl .on::before, .big.scored { animation: none; } }
 </style>
 </head>
 <body>
@@ -524,6 +652,126 @@ function buildLiveTable(payload) {
 }
 
 
+// ---------- The playoffs ----------
+
+// How uncertain a score is, per point still projected to come. Measured on
+// this league's 2026 regular season: over 1,594 starters, the squared miss
+// between projection and score averaged 4.2 times the projection, and the
+// same ratio held for whole lineups (180 of them). So a lineup projected for
+// 125 has a spread of about 23 points before kickoff, and less and less as
+// its players finish.
+const VARIANCE_PER_POINT = 4.2;
+
+// The chance a standard normal variable is below z (Abramowitz and Stegun
+// 26.2.17, good to seven decimal places).
+function normalCdf(z) {
+  const t = 1 / (1 + 0.2316419 * Math.abs(z));
+  const tail = Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI) *
+    t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  return z >= 0 ? 1 - tail : tail;
+}
+
+// The chance that a side finishes ahead, from both live projections and how
+// many of those points are still to come.
+function winChance(side, other) {
+  const variance = VARIANCE_PER_POINT * (side.toCome + other.toCome);
+  if (variance < 0.01) {
+    if (side.points === other.points) return 0.5;
+    return side.points > other.points ? 1 : 0;
+  }
+  return normalCdf((side.projected - other.projected) / Math.sqrt(variance));
+}
+
+// Quarter-finals, semi-finals or final, counting back from the last round.
+function roundName(week, lastWeek) {
+  return ["Final", "Semi-finals", "Quarter-finals"][lastWeek - week] || `Playoffs, week ${week}`;
+}
+
+function playoffSide(raw, teams) {
+  const side = readSide(raw);
+  const team = teams[side.teamId] || {};
+  if (side.projected === null) side.projected = Math.max(side.points, team.pointsPerGame || DEFAULT_WEEKLY_POINTS);
+  side.toCome = Math.max(0, side.projected - side.points);
+  side.name = team.name || `Team ${side.teamId}`;
+  return side;
+}
+
+// The chance of each of four teams winning the title: win the semi-final,
+// then beat whoever comes through the other one. The final has no lineups
+// yet, so both sides are put at their regular-season average for it.
+function titleOdds(semis, teams) {
+  const forFinal = id => ({ points: 0, projected: teams[id].pointsPerGame, toCome: teams[id].pointsPerGame });
+  const odds = {};
+  semis.forEach((semi, i) => {
+    const rivals = semis[1 - i];
+    for (const side of [semi.home, semi.away]) {
+      odds[side.teamId] = side.win * [rivals.home, rivals.away].reduce((sum, rival) =>
+        sum + rival.win * winChance(forFinal(side.teamId), forFinal(rival.teamId)), 0);
+    }
+  });
+  return odds;
+}
+
+// The playoffs as they stand, or null while the regular season is on.
+function buildPlayoffs(payload) {
+  const rules = readRules(payload);
+  if (rules.currentPeriod <= rules.regularSeasonWeeks) return null;
+  const teams = readTeams(payload);
+  const seeds = {};
+  for (const raw of payload.teams || []) seeds[raw.id] = Number(raw.playoffSeed || 0);
+
+  const firstWeek = rules.regularSeasonWeeks + 1;
+  const lastWeek = rules.regularSeasonWeeks + Math.ceil(Math.log2(Math.max(2, rules.playoffTeamCount)));
+  const week = Math.min(rules.currentPeriod, lastWeek);
+
+  const all = [];
+  for (const raw of payload.schedule || []) {
+    if (Number(raw.matchupPeriodId) < firstWeek || !raw.home || !raw.away) continue;
+    const home = playoffSide(raw.home, teams);
+    const away = playoffSide(raw.away, teams);
+    const settled = raw.winner === "HOME" || raw.winner === "AWAY";
+    home.win = settled ? Number(raw.winner === "HOME") : winChance(home, away);
+    away.win = 1 - home.win;
+    home.seed = seeds[home.teamId];
+    away.seed = seeds[away.teamId];
+    if (settled) for (const side of [home, away]) { side.projected = side.points; side.toCome = 0; }
+    // The better seed always goes on the left.
+    const sides = away.seed < home.seed ? [away, home] : [home, away];
+    all.push({
+      id: Number(raw.id || 0), week: Number(raw.matchupPeriodId), settled, raw,
+      forTitle: raw.playoffTierType === "WINNERS_BRACKET",
+      tier: raw.playoffTierType || "", home: sides[0], away: sides[1],
+    });
+  }
+  all.sort((a, b) => a.home.seed - b.home.seed);
+
+  const bracket = all.filter(m => m.forTitle);
+  const final = bracket.find(m => m.week === lastWeek) || null;
+  const semis = bracket.filter(m => m.week === lastWeek - 1);
+  let title = {};
+  if (final) title = { [final.home.teamId]: final.home.win, [final.away.teamId]: final.away.win };
+  else if (semis.length === 2) title = titleOdds(semis, teams);
+
+  const thisWeek = all.filter(m => m.week === week);
+  // One row a team with a game, in the shape the trendlines and the odds
+  // recorder use. In the playoffs the two odds are winning this week's game
+  // and winning the title.
+  const rows = thisWeek.flatMap(m => [[m.home, m.away], [m.away, m.home]].map(([side, other]) => ({
+    teamId: side.teamId, name: side.name, opponentName: other.name,
+    livePoints: side.points, opponentPoints: other.points, liveProjected: side.projected,
+    playoffOdds: side.win, bottomOdds: title[side.teamId] || 0,
+  })));
+
+  return {
+    rules, teams, seeds, week, lastWeek, final, semis, title, rows,
+    over: rules.currentPeriod > lastWeek || Boolean(final && final.settled),
+    round: roundName(week, lastWeek),
+    titleGames: thisWeek.filter(m => m.forTitle),
+    otherGames: thisWeek.filter(m => !m.forTitle),
+  };
+}
+
+
 // ===== End of the code shared with the odds recorder =====
 
 
@@ -620,6 +868,8 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const view = {
   paused: false, lastPositions: {}, lastTable: null, fetchedAt: null, busy: false,
   swapTimer: null, openTeamId: null, drawPending: false,
+  // The playoffs page: ESPN's payload, the tab on show, and what is open.
+  payload: null, playoffs: null, tab: "games", openLineups: {}, howOpen: false, lastScores: {},
 };
 
 // One standings row. Position, zone and cut line come from where the row is
@@ -733,7 +983,7 @@ const S_TIME = 0, S_POINTS = 1, S_OPPONENT = 2, S_PROJECTED = 3, S_PLAYOFF = 4, 
 const S_VALUES = 6;
 
 function trendKey(week) {
-  return `${TREND_KEY_PREFIX}week${week}:v2`;
+  return `${TREND_KEY_PREFIX}week${week}:v3`;
 }
 
 // Start the week's samples from what this browser saved, and drop other
@@ -784,17 +1034,19 @@ function thinSamples(samples) {
 // Add this refresh's sample for every team. While nothing changes, the last
 // sample just notes that its values still held, so a quiet hour costs one
 // sample, not a hundred and twenty.
-function recordTrends(table) {
+// In the playoffs only the teams with a game have a row, and the two odds are
+// winning that game and winning the title.
+function recordTrends(table, playoffs) {
   const week = table.rules.currentPeriod;
   if (trendData.week !== week) loadTrends(week);
-  const now = Date.now();
+  const now = nowMs();
 
   // The page has been open since the last refresh, or it was closed in between.
   const span = trendData.spans[trendData.spans.length - 1];
   if (span && now - span[1] < gapAfterMs()) span[1] = now;
   else trendData.spans.push([now, now]);
 
-  for (const row of table.standings) {
+  for (const row of playoffs ? playoffs.rows : table.standings) {
     const playing = Boolean(row.opponentName);
     const sample = [
       now,
@@ -820,6 +1072,7 @@ function recordTrends(table) {
 // Refreshes further apart than this mean the page was closed in between, so
 // the line breaks there instead of guessing what happened.
 function gapAfterMs() {
+  if (demo.clock) return Infinity;
   return 3 * (DEMO ? DEMO_TICK_MS : REFRESH_MS);
 }
 
@@ -994,13 +1247,14 @@ function hasSharedScores() {
 // The trendlines' time axis gives its width to the times games are on, and
 // squeezes the hours between them. The demo makes up its own times, so it
 // does without; so does any page that can't get the schedule.
-const schedule = { week: null, windows: null, triedAt: 0 };
+// The playoffs page also uses it to say who is playing and who is still to.
+const schedule = { week: null, windows: null, games: null, abbrevs: {}, triedAt: 0 };
 const SCHEDULE_RETRY_MS = 10 * 60 * 1000;
 
-async function loadSchedule(week) {
-  if (DEMO) return;
+async function loadSchedule(week, inPlayoffs) {
+  if (DEMO && !inPlayoffs) return;
   if (schedule.week === week && (schedule.windows || Date.now() - schedule.triedAt < SCHEDULE_RETRY_MS)) return;
-  if (schedule.week !== week) schedule.windows = null;
+  if (schedule.week !== week) schedule.windows = schedule.games = null;
   schedule.week = week;
   schedule.triedAt = Date.now();
   const controller = new AbortController();
@@ -1008,8 +1262,10 @@ async function loadSchedule(week) {
   try {
     const response = await fetch(scheduleUrl(SEASON), { signal: controller.signal });
     if (!response.ok) return;
-    const windows = gameWindows(await response.json(), week);
+    const payload = await response.json();
+    const windows = gameWindows(payload, week);
     if (windows.length) schedule.windows = windows;
+    schedule.games = proGames(payload, week);
   } catch (error) {
     // Without it, the axis squeezes long quiet stretches instead.
   } finally {
@@ -1029,6 +1285,7 @@ function squeezeText() {
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const CHART_HEIGHT = 160;
+let splitCount = 0;
 
 function svgEl(tag, attrs = {}) {
   const node = document.createElementNS(SVG_NS, tag);
@@ -1051,7 +1308,6 @@ function niceStep(max, count) {
 // can hide a whole night.
 function timeLabel(time, span, crossesDays = false) {
   const date = new Date(time);
-  if (span > 20 * 3600 * 1000) return date.toLocaleString([], { weekday: "short", hour: "numeric" });
   if (crossesDays) return date.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
   if (span < 10 * 60 * 1000) return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
   return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -1169,6 +1425,8 @@ function timeAxis(times, breakBefore, quietBefore, windows, left, width) {
 // are drawn to scale, spaced to suit how much room the axis gives them.
 const TICK_STEPS = [5, 10, 15, 30, 60, 120, 180, 360, 720].map(m => m * 60 * 1000);
 
+const TWELVE_HOUR = new Intl.DateTimeFormat([], { hour: "numeric" }).resolvedOptions().hour12;
+
 function roundTicks(axis, withDay) {
   if (!axis.scale) return [];
   const step = TICK_STEPS.find(ms => ms * axis.scale >= 55);
@@ -1183,7 +1441,8 @@ function roundTicks(axis, withDay) {
       ticks.push([t, date.toLocaleString([], {
         ...(withDay ? { weekday: "short" } : {}),
         hour: "numeric",
-        ...(date.getMinutes() ? { minute: "2-digit" } : {}),
+        // "9 PM" reads as a time by itself; "21" does not.
+        ...(date.getMinutes() || !TWELVE_HOUR ? { minute: "2-digit" } : {}),
       })]);
     }
   }
@@ -1198,7 +1457,7 @@ function shortName(name, length = 12) {
 // latest value at the end of each line, and a crosshair with every series'
 // value on hover. `series` is [{ name, color, dashed, values }], each values
 // array lined up with `times`; `breakBefore` marks where the line stops.
-function lineChart({ title, times, breakBefore, series, yMax, format, height = CHART_HEIGHT, alwaysLabel = false }) {
+function lineChart({ title, times, breakBefore, series, yMax, format, height = CHART_HEIGHT, alwaysLabel = false, split = false }) {
   const tip = el("div", { class: "tip hidden" });
   // The box keeps the chart's height while it is redrawn, so the page never
   // shrinks for a moment and jolts the scroll position.
@@ -1217,7 +1476,7 @@ function lineChart({ title, times, breakBefore, series, yMax, format, height = C
     const width = Math.floor(entries[0].contentRect.width);
     if (width > 0 && width !== drawnWidth) {
       drawnWidth = width;
-      drawChart(box, tip, width, { times, breakBefore, series, yMax, format, height, alwaysLabel });
+      drawChart(box, tip, width, { times, breakBefore, series, yMax, format, height, alwaysLabel, split });
     }
   }).observe(box);
   return chart;
@@ -1225,9 +1484,12 @@ function lineChart({ title, times, breakBefore, series, yMax, format, height = C
 
 // alwaysLabel keeps the end labels on narrow screens, with shorter names,
 // for charts where the labels are how lines are told apart.
-function drawChart(box, tip, width, { times, breakBefore, series, yMax, format, height, alwaysLabel }) {
+//
+// split is for two sides whose chances add up to 100%: one line, with one
+// side at the top and the other at the bottom, coloured by who is favourite.
+function drawChart(box, tip, width, { times, breakBefore, series, yMax, format, height, alwaysLabel, split }) {
   const narrow = width < 360;
-  const showEndLabels = !narrow || alwaysLabel;
+  const showEndLabels = !split && (!narrow || alwaysLabel);
   const nameLength = narrow ? 8 : 12;
   const margin = { top: 10, right: showEndLabels ? (narrow ? 84 : 104) : 10, bottom: 22, left: 40 };
   const plotWidth = Math.max(40, width - margin.left - margin.right);
@@ -1246,11 +1508,11 @@ function drawChart(box, tip, width, { times, breakBefore, series, yMax, format, 
   const svg = svgEl("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img" });
 
   // Gridlines and y labels.
-  const step = yMax === 1 ? 0.25 : niceStep(yMax, 4);
+  const step = split ? 0.5 : yMax === 1 ? 0.25 : niceStep(yMax, 4);
   for (let v = 0; v <= yMax + 1e-9; v += step) {
     svg.append(svgEl("line", { class: "grid", x1: margin.left, x2: margin.left + plotWidth, y1: y(v), y2: y(v) }));
     const label = svgEl("text", { class: "axis-text", x: margin.left - 6, y: y(v) + 4, "text-anchor": "end" });
-    label.textContent = format(v, true);
+    label.textContent = format(split ? Math.max(v, 1 - v) : v, true);
     svg.append(label);
   }
 
@@ -1301,7 +1563,16 @@ function drawChart(box, tip, width, { times, breakBefore, series, yMax, format, 
   // value (no game that week) stops the line; a series with a single
   // sample gets a dot.
   const ends = [];
-  for (const s of series) {
+  let splitStroke = null;
+  if (split) {
+    const middle = margin.top + plotHeight / 2;
+    const id = `split-${++splitCount}`;
+    const gradient = svgEl("linearGradient", { id, gradientUnits: "userSpaceOnUse", x1: 0, x2: 0, y1: middle - 0.5, y2: middle + 0.5 });
+    gradient.append(svgEl("stop", { offset: 0, style: `stop-color:${series[0].color}` }), svgEl("stop", { offset: 1, style: `stop-color:${series[1].color}` }));
+    svg.append(gradient);
+    splitStroke = `url(#${id})`;
+  }
+  for (const s of split ? series.slice(0, 1) : series) {
     let path = "";
     let drawing = false;
     let lastIndex = -1;
@@ -1319,7 +1590,7 @@ function drawChart(box, tip, width, { times, breakBefore, series, yMax, format, 
       svg.append(svgEl("path", {
         d: path, fill: "none", "stroke-width": 2,
         "stroke-linejoin": "round", "stroke-linecap": "round",
-        "stroke-dasharray": s.dashed ? "5 4" : "none", style: `stroke:${s.color}`,
+        "stroke-dasharray": s.dashed ? "5 4" : "none", style: `stroke:${splitStroke || s.color}`,
       }));
     }
     if (lastIndex >= 0) ends.push({ s, value: s.values[lastIndex], top: y(s.values[lastIndex]) });
@@ -1358,8 +1629,8 @@ function drawChart(box, tip, width, { times, breakBefore, series, yMax, format, 
     hair.setAttribute("x1", cx); hair.setAttribute("x2", cx); hair.setAttribute("visibility", "visible");
     series.forEach((s, i) => {
       const v = s.values[index];
-      if (v === null || v === undefined) { dots[i].setAttribute("visibility", "hidden"); return; }
-      dots[i].setAttribute("cx", cx); dots[i].setAttribute("cy", y(v)); dots[i].setAttribute("visibility", "visible");
+      if (v === null || v === undefined || (split && v < 0.5) || (split && i === 1 && v === 0.5)) { dots[i].setAttribute("visibility", "hidden"); return; }
+      dots[i].setAttribute("cx", cx); dots[i].setAttribute("cy", y(split ? series[0].values[index] : v)); dots[i].setAttribute("visibility", "visible");
     });
     tip.replaceChildren(
       el("div", { class: "when" }, new Date(times[index]).toLocaleString([], span < 10 * 60 * 1000
@@ -1589,9 +1860,537 @@ function leagueTrendsCard(table) {
 }
 
 
+// ---------- NFL games: who is playing, and how much is left ----------
+
+// How long an NFL game takes in real time, for working out roughly how much
+// of it is left: this feed has kickoff times but no game clock.
+const NFL_GAME_MS = 3.1 * 3600 * 1000;
+const NFL_OVER_MS = 3.6 * 3600 * 1000;
+
+const SLOTS = {
+  0: "QB", 2: "RB", 3: "FLEX", 4: "WR", 5: "FLEX", 6: "TE", 7: "FLEX", 16: "D/ST", 17: "K", 23: "FLEX",
+};
+const SLOT_ORDER = [0, 2, 4, 6, 3, 5, 7, 23, 16, 17];
+const BENCH_SLOTS = [20, 21, 24];
+const CANT_PLAY = { OUT: "out", INJURY_RESERVE: "on injured reserve", SUSPENSION: "suspended" };
+
+// Every pro team's game in a week: { teamId: { kickoff, tbd, rival, home } }.
+function proGames(payload, week) {
+  const games = {};
+  for (const team of (payload.settings && payload.settings.proTeams) || []) {
+    schedule.abbrevs[team.id] = team.abbrev;
+    const game = ((team.proGamesByScoringPeriod || {})[week] || [])[0];
+    if (!game) continue;
+    const home = game.homeProTeamId === team.id;
+    games[team.id] = {
+      kickoff: game.date, tbd: Boolean(game.startTimeTBD), home,
+      rival: home ? game.awayProTeamId : game.homeProTeamId,
+    };
+  }
+  return games;
+}
+
+// Where a player's NFL game is: "pre", "in", "post" or "bye", the share of
+// it left to play, and a few words saying so.
+function nflState(proTeamId) {
+  const game = (schedule.games || {})[proTeamId];
+  if (!game) return schedule.games ? { state: "bye", left: 0, detail: "No game" } : { state: "pre", left: 1, detail: "" };
+  const versus = `${game.home ? "v" : "at"} ${schedule.abbrevs[game.rival] || "?"}`;
+  const since = nowMs() - game.kickoff;
+  if (game.tbd || since < 0) {
+    return { state: "pre", left: 1, kickoff: game.kickoff, tbd: game.tbd,
+      detail: `${versus} · ${game.tbd ? "time TBC" : clockTime(game.kickoff)}` };
+  }
+  if (since >= NFL_OVER_MS) return { state: "post", left: 0, kickoff: game.kickoff, detail: `${versus} · Final` };
+  const left = Math.max(0.02, 1 - since / NFL_GAME_MS);
+  return { state: "in", left, kickoff: game.kickoff, detail: `${versus} · live` };
+}
+
+function clockTime(time) {
+  return new Date(time).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+}
+
+
+// ---------- The playoffs: lineups ----------
+
+function shortPlayer(player) {
+  if (player.defaultPositionId === 16) return player.fullName || "D/ST";
+  return player.firstName && player.lastName ? `${player.firstName[0]}. ${player.lastName}` : player.fullName || "?";
+}
+
+// A side's starters in lineup order, with an empty place for any slot left
+// unfilled. What a player still has to come is the projection times the share
+// of the game left to play.
+function readStarters(rawSide, week, slotCounts) {
+  const entries = ((rawSide.rosterForCurrentScoringPeriod || {}).entries || [])
+    .filter(e => !BENCH_SLOTS.includes(e.lineupSlotId));
+  if (!entries.length) return [];
+  const starters = [];
+  for (const slot of SLOT_ORDER) {
+    const here = entries.filter(e => e.lineupSlotId === slot);
+    for (const e of here) {
+      const player = (e.playerPoolEntry || {}).player || {};
+      const stat = (player.stats || []).find(s => s.scoringPeriodId === week && s.statSourceId === 1);
+      const pregame = stat ? Number(stat.appliedTotal || 0) : 0;
+      const points = Number((e.playerPoolEntry || {}).appliedStatTotal || 0);
+      const game = nflState(player.proTeamId);
+      starters.push({
+        slot: SLOTS[slot], name: shortPlayer(player), proTeam: schedule.abbrevs[player.proTeamId] || "",
+        points, pregame, ...game, toCome: pregame * game.left, injury: player.injuryStatus || "",
+      });
+    }
+    for (let i = here.length; i < Number(slotCounts[slot] || 0); i++) {
+      starters.push({ slot: SLOTS[slot], empty: true, name: "Empty", state: "bye", left: 0, points: 0, pregame: 0, toCome: 0, detail: "" });
+    }
+  }
+  return starters;
+}
+
+// Everything a matchup card shows about one side.
+function sideView(side, rawSide, playoffs, slotCounts) {
+  const starters = readStarters(rawSide, playoffs.week, slotCounts);
+  // ESPN's live projection knows the game clock and this page doesn't, so
+  // what is left for the players on the field is made to add up to ESPN's
+  // figure. Once that says nothing is left, their games are over.
+  const onField = starters.filter(p => p.state === "in");
+  const estimate = onField.reduce((sum, p) => sum + p.toCome, 0);
+  const actual = side.toCome - starters.filter(p => p.state === "pre").reduce((sum, p) => sum + p.toCome, 0);
+  for (const p of onField) {
+    if (actual < 0.05) Object.assign(p, { state: "post", toCome: 0, detail: p.detail.replace("live", "Final") });
+    else if (estimate > 0) p.toCome = Math.min(p.pregame, p.toCome * actual / estimate);
+  }
+  const canScore = p => !p.empty && !CANT_PLAY[p.injury] && p.pregame > 0;
+  const waiting = starters.filter(p => p.state === "pre" && canScore(p));
+  const playing = starters.filter(p => p.state === "in" && canScore(p));
+  const scored = starters.filter(p => p.state !== "pre" && !p.empty);
+  return {
+    ...side, starters, waiting, playing,
+    left: waiting.length + playing.length,
+    pregame: starters.reduce((sum, p) => sum + p.pregame, 0),
+    best: scored.length ? scored.reduce((a, b) => (b.points > a.points ? b : a)) : null,
+    spread: Math.sqrt(VARIANCE_PER_POINT * side.toCome),
+    problems: starters.filter(p => (p.state === "pre" && CANT_PLAY[p.injury]) || p.state === "bye"),
+  };
+}
+
+function matchupView(m, playoffs, slotCounts) {
+  const rawFor = id => (Number(m.raw.home.teamId) === id ? m.raw.home : m.raw.away);
+  const home = sideView(m.home, rawFor(m.home.teamId), playoffs, slotCounts);
+  const away = sideView(m.away, rawFor(m.away.teamId), playoffs, slotCounts);
+  const started = home.points !== 0 || away.points !== 0 || [...home.starters, ...away.starters].some(p => p.state === "in" || p.state === "post");
+  const done = m.settled || (started && home.toCome < 0.05 && away.toCome < 0.05 && !home.left && !away.left);
+  return { ...m, home, away, started, done, playing: home.playing.length + away.playing.length };
+}
+
+
+// ---------- The playoffs: words ----------
+
+function plural(n, one, many = one + "s") { return `${n} ${n === 1 ? one : many}`; }
+
+function listNames(names) {
+  if (names.length < 2) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+// The state of a matchup in a sentence: who is ahead, and what the other
+// side has left to answer with.
+function readOut(v, playoffs) {
+  const { home, away } = v;
+  const [favourite, other] = home.win >= away.win ? [home, away] : [away, home];
+  if (!v.started) {
+    const gap = Math.abs(home.projected - away.projected);
+    if (favourite.win < 0.55) return `Too close to call: ${gap.toFixed(1)} points between them on projections.`;
+    return `${favourite.name} is projected to win by ${gap.toFixed(1)}.`;
+  }
+  const [leader, chaser] = home.points >= away.points ? [home, away] : [away, home];
+  const gap = leader.points - chaser.points;
+  if (v.done) {
+    if (gap === 0) return "All square, with everyone finished.";
+    const prize = !v.forTitle ? "" : playoffs.week === playoffs.lastWeek ? " and takes the title" : " and goes through to the final";
+    return `${leader.name} wins by ${gap.toFixed(1)}${prize}.`;
+  }
+  if (!chaser.left) return `${leader.name} is ahead by ${gap.toFixed(1)} and ${chaser.name} has nobody left to play.`;
+  if (!leader.left) {
+    const who = [...chaser.playing, ...chaser.waiting].map(p => p.name);
+    return `${chaser.name} needs ${gap.toFixed(1)} more from ${who.length <= 3 ? listNames(who) : plural(who.length, "player")}. ${leader.name} is finished.`;
+  }
+  if (gap < 0.05) return `All square. ${favourite.name} has ${plural(favourite.left, "player")} left, ${other.name} has ${other.left}.`;
+  if (chaser === favourite) {
+    return `${leader.name} leads by ${gap.toFixed(1)}, but ${chaser.name} has more to come: ` +
+      `${plural(chaser.left, "player")} worth ${chaser.toCome.toFixed(1)}, against ${leader.left} worth ${leader.toCome.toFixed(1)}.`;
+  }
+  return `${leader.name} leads by ${gap.toFixed(1)}. ${chaser.name} has ${plural(chaser.left, "player")} left, worth about ${chaser.toCome.toFixed(1)}.`;
+}
+
+// Earlier meetings this season, or null.
+function meetingsLine(v) {
+  const games = (view.payload.schedule || []).filter(raw => raw.home && raw.away && raw.id !== v.raw.id &&
+    Number(raw.matchupPeriodId) < v.week && (raw.winner || "UNDECIDED") !== "UNDECIDED" &&
+    [raw.home.teamId, raw.away.teamId].includes(v.home.teamId) && [raw.home.teamId, raw.away.teamId].includes(v.away.teamId));
+  if (!games.length) return "They haven't met this season.";
+  return "Met before: " + games.map(raw => {
+    const [won, lost] = raw.home.totalPoints >= raw.away.totalPoints ? [raw.home, raw.away] : [raw.away, raw.home];
+    const name = won.teamId === v.home.teamId ? v.home.name : v.away.name;
+    return `${name} won ${fmt(won.totalPoints)}–${fmt(lost.totalPoints)} in week ${raw.matchupPeriodId}`;
+  }).join("; ") + ".";
+}
+
+// A team's average over its last few finished games.
+function recentAverage(teamId, week, games) {
+  const scores = (view.payload.schedule || [])
+    .filter(raw => Number(raw.matchupPeriodId) < week)
+    .sort((a, b) => b.matchupPeriodId - a.matchupPeriodId)
+    .flatMap(raw => [raw.home, raw.away].filter(side => side && side.teamId === teamId).map(side => Number(side.totalPoints || 0)))
+    .slice(0, games);
+  return scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
+}
+
+
+// ---------- The playoffs: pieces of the page ----------
+
+// A team's ESPN logo, or its initials if there is none or it won't load.
+// Kept between draws, so logos don't blink.
+const crests = {};
+function crest(teamId, name, place = "card") {
+  const kept = crests[`${teamId} ${place}`];
+  if (kept) return kept;
+  const raw = (view.payload.teams || []).find(t => t.id === teamId) || {};
+  const initials = name.split(/\s+/).filter(w => /^[a-z0-9]/i.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join("");
+  const box = el("span", { class: "crest", "aria-hidden": "true" }, initials);
+  if (/^https:\/\/[a-z.]+\.espncdn\.com\//.test(raw.logo || "")) {
+    const img = el("img", { alt: "", src: raw.logo });
+    // Swapped in once it has loaded, so there is never a broken picture.
+    const show = () => box.replaceChildren(img);
+    if (img.complete && img.naturalWidth) show();
+    else img.addEventListener("load", show);
+  }
+  crests[`${teamId} ${place}`] = box;
+  return box;
+}
+
+function splitBar(v) {
+  return el("div", { class: "split", role: "img",
+    "aria-label": `Chance of winning: ${v.home.name} ${oddsPct(v.home.win)}, ${v.away.name} ${oddsPct(v.away.win)}` }, [
+    el("i", { style: `flex:${v.home.win} 1 0` }), el("i", { style: `flex:${v.away.win} 1 0` }),
+  ]);
+}
+
+function statRow(label, home, away, better) {
+  return el("div", { class: "stat" }, [
+    el("span", { class: better === "home" ? "best" : "" }, home),
+    el("span", { class: "label" }, label),
+    el("span", { class: better === "away" ? "best" : "" }, away),
+  ]);
+}
+
+function statRows(v, playoffs) {
+  const { home, away } = v;
+  const row = (label, value, show) => {
+    const a = value(home), b = value(away);
+    if (a === null || b === null) return null;
+    return statRow(label, show(a), show(b), a === b ? "" : a > b ? "home" : "away");
+  };
+  const one = n => n.toFixed(1);
+  const signed = n => (n > 0.05 ? "+" : n < -0.05 ? "−" : "") + Math.abs(n).toFixed(1);
+  // Four times in five, the final score lands inside this range.
+  const range = s => `${Math.round(Math.max(s.points, s.projected - 1.28 * s.spread))}–${Math.round(s.projected + 1.28 * s.spread)}`;
+  if (!v.started) {
+    return [
+      row("Season average", s => (playoffs.teams[s.teamId] || {}).pointsPerGame ?? null, one),
+      row("Last 3 weeks", s => recentAverage(s.teamId, playoffs.week, 3), one),
+      statRow("Likely score", range(home), range(away), ""),
+    ];
+  }
+  const best = s => (s.best ? `${s.best.name} ${one(s.best.points)}` : "–");
+  return [
+    v.done ? null : row("Players left", s => s.left, String),
+    v.done ? null : row("Points to come", s => s.toCome, one),
+    v.done ? null : statRow("Likely final score", range(home), range(away), ""),
+    home.pregame && away.pregame ? row("Against pre-game projection", s => s.projected - s.pregame, signed) : null,
+    statRow("Best player", best(home), best(away), ""),
+  ];
+}
+
+// The points each side still has to come, by when its players kick off:
+// longer bars later in the week are the ones that can still turn it.
+function stillToCome(v) {
+  const slots = {};
+  for (const side of ["home", "away"]) {
+    for (const p of [...v[side].playing, ...v[side].waiting]) {
+      const key = p.state === "in" ? 0 : p.tbd ? Infinity : p.kickoff || Infinity;
+      const slot = slots[key] = slots[key] || { key: Number(key), home: [], away: [] };
+      slot[side].push(p);
+    }
+  }
+  const list = Object.values(slots).sort((a, b) => a.key - b.key);
+  if (!list.length) return null;
+  const worth = players => players.reduce((sum, p) => sum + p.toCome, 0);
+  const most = Math.max(...list.flatMap(s => [worth(s.home), worth(s.away)]), 1);
+  const bar = players => {
+    const total = worth(players);
+    // Leaves room beside the longest bar for its number.
+    return el("i", { style: `width:${total ? Math.max(1, (total / most) * 74) : 0}%` });
+  };
+  const title = players => players.map(p => `${p.name} ${fmt(p.toCome)}`).join(", ") || "Nobody";
+  return el("div", {}, [
+    el("div", { class: "sub" }, "Projected points still to come, by kickoff"),
+    ...list.map(s => el("div", { class: "slot-row" }, [
+      el("div", { class: "side", title: title(s.home) }, s.home.length ? [el("span", {}, fmt(worth(s.home))), bar(s.home)] : []),
+      el("div", { class: "when" }, s.key === 0 ? "Playing now" : s.key === Infinity ? "Time TBC" : clockTime(s.key)),
+      el("div", { class: "side", title: title(s.away) }, s.away.length ? [bar(s.away), el("span", {}, fmt(worth(s.away)))] : []),
+    ])),
+  ]);
+}
+
+function playerCells(p) {
+  if (!p) return [el("div"), el("div")];
+  const tag = CANT_PLAY[p.injury] ? "OUT" : p.injury === "DOUBTFUL" ? "D" : p.injury === "QUESTIONABLE" ? "Q" : "";
+  const who = el("div", {}, [
+    el("div", { class: "name", title: p.name }, [p.name, p.state === "pre" && tag ? el("span", { class: "inj" }, ` ${tag}`) : null]),
+    el("div", { class: "info" }, p.empty ? "No starter" : [el("span", { class: p.state === "pre" ? "own" : "" }, `${p.proTeam} `), el("span", { class: p.state === "in" ? "on" : "" }, p.detail)]),
+  ]);
+  const waiting = p.state === "pre" || p.empty;
+  const score = el("div", {}, [
+    el("div", { class: "pts" + (waiting ? " none" : "") }, waiting ? "–" : fmt(p.points)),
+    p.state === "post" || p.empty ? null : el("div", { class: "pr", title: "Projected" }, fmt(p.points + p.toCome)),
+  ]);
+  return [who, score];
+}
+
+function lineups(v) {
+  const rows = [];
+  for (let i = 0; i < Math.max(v.home.starters.length, v.away.starters.length); i++) {
+    const [homeWho, homeScore] = playerCells(v.home.starters[i]);
+    const [awayWho, awayScore] = playerCells(v.away.starters[i]);
+    const slot = (v.home.starters[i] || v.away.starters[i]).slot;
+    rows.push(el("div", { class: "pl" }, [homeWho, homeScore, el("div", { class: "pos" }, slot), awayScore, awayWho]));
+  }
+  if (!rows.length) return null;
+  // Open or shut is remembered over refreshes; to begin with, only the
+  // title games on a wide screen are open.
+  const open = view.openLineups[v.id] ?? (v.forTitle && window.matchMedia("(min-width: 821px)").matches);
+  const box = el("details", open ? { open: "" } : {}, [el("summary", {}, "Lineups"), ...rows]);
+  box.addEventListener("toggle", () => { view.openLineups[v.id] = box.open; });
+  return box;
+}
+
+// How the chance of winning has moved: above the middle line one side is
+// favourite, below it the other.
+function winChart(v) {
+  const points = oddsPoints(v.home.teamId);
+  const firstKickoff = schedule.windows ? schedule.windows[0][0] : 0;
+  if (points.filter(p => p[O_TIME] >= firstKickoff).length < 3) return null;
+  const shown = points.filter((p, i) => p[O_TIME] >= firstKickoff || (points[i + 1] && points[i + 1][O_TIME] >= firstKickoff));
+  const times = shown.map(p => p[O_TIME]);
+  const values = shown.map(p => p[O_PLAYOFF]);
+  const chart = lineChart({
+    title: "Chance of winning, game by game", times, breakBefore: oddsBreaks(times),
+    yMax: 1, format: oddsFormat, height: 150, split: true,
+    series: [
+      { name: v.home.name, color: "var(--home)", values },
+      { name: v.away.name, color: "var(--away)", values: values.map(p => 1 - p) },
+    ],
+  });
+  chart.classList.add("win-chart");
+  return chart;
+}
+
+function tieStatus(v) {
+  if (v.done) return el("strong", {}, "Finished");
+  if (v.playing) return el("span", {}, [el("span", { class: "live-dot" }), el("strong", {}, `${plural(v.playing, "player")} on the field`)]);
+  const next = [...v.home.waiting, ...v.away.waiting].filter(p => !p.tbd && p.kickoff).map(p => p.kickoff);
+  if (!next.length) return null;
+  return el("span", {}, `${v.started ? "Next up" : "Starts"} ${clockTime(Math.min(...next))}`);
+}
+
+// Whether a side's score has gone up since the page was last drawn.
+function justScored(side) {
+  const before = view.lastScores[side.teamId];
+  return before !== undefined && side.points > before;
+}
+
+function tieCard(v, label, playoffs) {
+  const side = (s, other) => el("div", {}, [
+    crest(s.teamId, s.name),
+    el("div", { class: "who" }, [el("span", { class: "seed" }, `${s.seed} `), s.name]),
+    el("div", { class: "big" + (v.started && s.points < other.points ? " behind" : "") + (justScored(s) ? " scored" : "") }, fmt(s.points)),
+    el("div", { class: "proj-line" }, v.done ? "Final score" : `Projected ${fmt(s.projected)}`),
+  ]);
+  const problems = [v.home, v.away].filter(s => s.problems.length && !v.done);
+  return el("article", { class: "block" }, [
+    el("div", { class: "tie-top" }, [el("strong", {}, label), tieStatus(v)]),
+    el("div", { class: "duel" }, [side(v.home, v.away), side(v.away, v.home)]),
+    v.done ? null : el("div", { class: "odds-row" }, [el("b", {}, oddsPct(v.home.win)), el("span", {}, "Chance of winning"), el("b", {}, oddsPct(v.away.win))]),
+    v.done ? null : splitBar(v),
+    el("p", { class: "read" }, readOut(v, playoffs) + (v.started ? "" : ` ${meetingsLine(v)}`)),
+    ...problems.map(s => el("p", { class: "alert" }, [el("b", {}, `${s.name}: `),
+      s.problems.map(p => p.empty ? `no ${p.slot} in the lineup` : `${p.name} is starting but ${CANT_PLAY[p.injury] || "has no game"}`).join("; ") + "."])),
+    el("div", { class: "stats" }, statRows(v, playoffs)),
+    v.done ? null : stillToCome(v),
+    winChart(v),
+    lineups(v),
+  ]);
+}
+
+function miniCard(v) {
+  const line = (s, other) => el("div", { class: "line" + (v.started && s.points > other.points ? " up" : "") }, [
+    el("span", {}, [el("span", { class: "seed" }, `${s.seed} `), s.name]),
+    el("span", { class: "p" }, v.done ? "" : `${oddsPct(s.win)} win`),
+    el("span", { class: "num" }, v.started ? fmt(s.points) : `proj ${fmt(s.projected)}`),
+  ]);
+  return el("article", { class: "block mini" }, [line(v.home, v.away), line(v.away, v.home), v.done ? null : splitBar(v), lineups(v)]);
+}
+
+
+// ---------- The playoffs: the bracket ----------
+
+function bracketPair(sides, started, done) {
+  return el("div", { class: "pair" }, sides.map((s, i) => {
+    const other = sides[1 - i];
+    const up = started && s.points !== undefined && s.points > other.points;
+    return el("div", { class: "t" + (up ? " up" : done ? " out" : "") }, [
+      el("span", {}, s.seed ? [el("span", { class: "seed" }, `${s.seed} `), s.name] : [el("span", { class: "muted" }, s.name)]),
+      el("span", { class: "num" }, s.right || ""),
+    ]);
+  }));
+}
+
+function roadToTitle(playoffs, games) {
+  if (playoffs.semis.length !== 2) return null;
+  const shown = m => games.find(g => g.id === m.id) || m;
+  const semis = playoffs.semis.map(shown);
+  const started = m => m.settled || m.started;
+  const pair = m => bracketPair([m.home, m.away].map(s => ({ ...s, right: started(m) ? fmt(s.points) : oddsPct(s.win) })), started(m), m.settled || m.done);
+  const final = playoffs.final && shown(playoffs.final);
+  const finalPair = final ? pair(final) : bracketPair(semis.map((m, i) => {
+    const through = m.settled || m.done ? (m.home.win > 0.5 ? m.home : m.away) : null;
+    return through ? { ...through, points: undefined, right: "" } : { name: `Semi-final ${i + 1} winner` };
+  }), false, false);
+
+  const order = Object.entries(playoffs.title).sort((a, b) => b[1] - a[1]);
+  const seed = id => playoffs.seeds[id];
+  return el("section", {}, [
+    el("h2", {}, "Road to the title"),
+    el("div", { class: "block" }, [
+      el("div", { class: "road" }, [
+        el("div", {}, [el("p", { class: "cap" }, `Semi-finals · week ${playoffs.lastWeek - 1}`), ...semis.map(pair)]),
+        el("div", { class: "joins", "aria-hidden": "true" }),
+        el("div", {}, [el("p", { class: "cap" }, `Final · week ${playoffs.lastWeek}`), finalPair]),
+      ]),
+      playoffs.over ? null : el("div", { class: "title-odds" }, [
+        el("div", { class: "sub", style: "margin:0" }, "Chance of winning the title"),
+        ...order.map(([id, odds]) => el("div", { class: "to" }, [
+          el("span", {}, [el("span", { class: "seed" }, `${seed(id)} `), playoffs.teams[id].name]),
+          el("span", { class: "bar" }, el("i", { style: `${odds ? "" : "display:none;"}width:${(odds / Math.max(order[0][1], 0.01)) * 100}%` })),
+          el("b", {}, oddsPct(odds)),
+        ])),
+      ]),
+    ]),
+  ]);
+}
+
+// How the regular season finished.
+function finalTable(playoffs, table) {
+  const cut = playoffs.rules.playoffTeamCount;
+  const rows = [...table.standings].sort((a, b) => (playoffs.seeds[a.teamId] || 99) - (playoffs.seeds[b.teamId] || 99));
+  return el("section", {}, [
+    el("h2", {}, "How the regular season finished"),
+    el("div", { class: "block" }, el("table", {}, [
+      el("thead", {}, el("tr", {}, [
+        el("th", { class: "num c-pos" }, "#"), el("th", {}, "Team"),
+        el("th", { class: "num", style: "width:64px" }, "Rec"), el("th", { class: "num", style: "width:88px" }, "Points"),
+      ])),
+      el("tbody", {}, rows.map((row, i) => el("tr", {
+        class: `zone-${zoneFor(i + 1, rows.length, cut)}` + (i + 1 === cut || i + 1 === rows.length - BOTTOM_COUNT ? " cut-below" : ""),
+      }, [
+        el("td", { class: "num" }, String(i + 1)), el("td", {}, row.name),
+        el("td", { class: "num" }, row.record), el("td", { class: "num" }, fmt(row.pointsFor)),
+      ]))),
+    ])),
+    el("p", { class: "muted note" }, `The top ${cut} made the playoffs. The bottom ${BOTTOM_COUNT} are marked in red.`),
+  ]);
+}
+
+
+// ---------- The playoffs: the page ----------
+
+function drawPlayoffs(playoffs, table) {
+  view.drawPending = false;
+  document.body.classList.add("playoffs");
+  document.title = `${playoffs.round} · ${playoffs.rules.leagueName}`;
+  const slotCounts = (((view.payload.settings || {}).rosterSettings || {}).lineupSlotCounts) || {};
+  const titleGames = playoffs.titleGames.map(m => matchupView(m, playoffs, slotCounts));
+  const otherGames = playoffs.otherGames.map(m => matchupView(m, playoffs, slotCounts));
+  const all = [...titleGames, ...otherGames];
+  const live = all.some(v => v.playing);
+  const finished = all.length > 0 && all.every(v => v.done);
+  const single = titleGames.length === 1;
+
+  const label = i => (single ? "The final" : playoffs.round === "Semi-finals" ? `Semi-final ${i + 1}` : `${playoffs.round} ${i + 1}`);
+  const tab = (id, text) => el("button", {
+    role: "tab", "aria-selected": String(view.tab === id),
+    onclick: () => { view.tab = id; drawPlayoffs(playoffs, table); },
+  }, text);
+
+  const champion = playoffs.over && playoffs.final && playoffs.final.settled
+    ? (playoffs.final.home.win ? playoffs.final.home : playoffs.final.away) : null;
+  const updated = view.fetchedAt ? view.fetchedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "–";
+
+  const games = [
+    champion ? el("div", { class: "block champ" }, [crest(champion.teamId, champion.name, "champion"),
+      el("div", { class: "n" }, champion.name), el("div", { class: "muted" }, `${SEASON} champion`)]) : null,
+    el("div", { class: "ties" + (single ? " single" : "") }, titleGames.map((v, i) => tieCard(v, label(i), playoffs))),
+    roadToTitle(playoffs, all),
+    otherGames.length ? el("section", {}, [
+      el("h2", {}, "Everyone else"),
+      el("div", { class: "minis" }, otherGames.map(miniCard)),
+    ]) : null,
+    el("details", { class: "foot", ...(view.howOpen ? { open: "" } : {}), ontoggle: event => { view.howOpen = event.target.open; } }, [
+      el("summary", {}, "How the chances are worked out"),
+      el("p", {}, "Each side's live projection from ESPN is its points so far plus what its players are still projected to score. " +
+        "The more points still to come, the less certain the result. How much less was measured on this league's own " +
+        "regular season, comparing every starter's projection with what they scored."),
+      el("p", {}, "The likely score is a range the final score should land in four times out of five. " +
+        "Title chances combine winning the semi-final with beating either possible opponent in the final, judged on season averages."),
+      schedule.windows ? el("p", {}, "The chart covers only the hours NFL games are on, back to back.") : null,
+    ]),
+  ];
+
+  const page = el("div", { class: "po" }, [
+    DEMO ? el("div", { class: "demo-bar" }, [
+      el("span", {}, [el("b", {}, "Demo. "), `Made-up scores, sped up. It is ${clockTime(nowMs())}.`]),
+      el("a", { href: location.pathname }, "Back to the real scores"),
+    ]) : null,
+    el("div", { class: "po-head" }, [
+      el("div", {}, [
+        el("div", { class: "league" }, playoffs.rules.leagueName),
+        el("h1", {}, champion ? "Champion" : single ? "The final" : playoffs.round),
+      ]),
+      el("div", { class: "po-status" }, [
+        el("span", { class: "live-dot" + (live ? "" : " idle") }),
+        el("strong", {}, live ? "Live" : finished ? "Finished" : "No games on"),
+        ` · week ${playoffs.week} · updated ${updated}`,
+      ]),
+    ]),
+    el("div", { class: "tabs", role: "tablist" }, [tab("games", "Playoffs"), tab("table", "Season table")]),
+    ...(view.tab === "table" ? [finalTable(playoffs, table)] : games),
+  ]);
+
+  // Charts are drawn a moment after they are added, so the old page height
+  // is held until then and the scroll position never jumps.
+  const app = document.getElementById("app");
+  app.style.minHeight = `${app.offsetHeight}px`;
+  app.replaceChildren(page);
+  for (const row of playoffs.rows) view.lastScores[row.teamId] = row.livePoints;
+  requestAnimationFrame(() => { app.style.minHeight = ""; });
+}
+
+
 // ---------- Drawing the page ----------
 
 function draw(table) {
+  // Once the regular season is over, the playoffs take over the page.
+  if (view.playoffs) { drawPlayoffs(view.playoffs, table); return; }
   view.drawPending = false;
   const { rules, standings } = table;
   const playoffCut = rules.playoffTeamCount;
@@ -1721,7 +2520,12 @@ async function fetchEspn() {
 const DEMO = params.has("demo");
 const DEMO_TICK_MS = 4000;
 const DEMO_TICKS = 40;
-const demo = { payload: null, tick: 0, base: {} };
+const demo = { payload: null, tick: 0, base: {}, clock: null, finals: {} };
+
+// The time now, or in the playoffs demo the time its made-up week has got to.
+function nowMs() {
+  return demo.clock || Date.now();
+}
 
 // This week's matchups in the demo payload, by reference so they can be
 // edited in place.
@@ -1765,23 +2569,101 @@ function advanceDemo() {
   }
 }
 
+async function startDemo() {
+  const payload = await fetchEspn();
+  const playoffs = buildPlayoffs(payload);
+  if (playoffs) await loadSchedule(playoffs.week, true);
+  demo.payload = payload;
+  if (playoffs && schedule.windows) startPlayoffDemo(PLAYOFF_DEMO_FROM);
+  else startDemoWeek();
+}
+
+// In the playoffs the demo plays the week's real NFL schedule at speed, each
+// step this much game time. It opens partway through, on Sunday afternoon,
+// and after the last game starts again from before the first.
+const PLAYOFF_DEMO_STEP_MS = 12 * 60 * 1000;
+const PLAYOFF_DEMO_FROM = 0.72;
+
+function demoStarters() {
+  return demoPlayoffSides().flatMap(side => ((side.rosterForCurrentScoringPeriod || {}).entries || [])
+    .filter(e => !BENCH_SLOTS.includes(e.lineupSlotId)).map(entry => ({ side, entry, player: entry.playerPoolEntry.player })));
+}
+
+function demoPlayoffSides() {
+  return (demo.payload.schedule || [])
+    .filter(raw => Number(raw.matchupPeriodId) === schedule.week && raw.home && raw.away)
+    .flatMap(raw => { raw.winner = "UNDECIDED"; return [raw.home, raw.away]; });
+}
+
+function demoProjection(player) {
+  const stat = (player.stats || []).find(s => s.scoringPeriodId === schedule.week && s.statSourceId === 1);
+  return stat ? Number(stat.appliedTotal || 0) : 0;
+}
+
+// Give every starter a made-up final score around the real projection, then
+// play the first part of the week in one go, so the charts have a history.
+function startPlayoffDemo(share) {
+  demo.finals = {};
+  trendData.teams = {};
+  trendData.spans = [];
+  view.lastScores = {};
+  for (const { player } of demoStarters()) {
+    const projection = demoProjection(player);
+    demo.finals[player.id] = Math.max(0, projection + (Math.random() + Math.random() + Math.random() - 1.5) * 2 * Math.sqrt(VARIANCE_PER_POINT * projection));
+  }
+  const total = schedule.windows.reduce((sum, [from, to]) => sum + to - from, 0);
+  demo.clock = schedule.windows[0][0] - PLAYOFF_DEMO_STEP_MS;
+  scorePlayoffDemo();
+  for (let played = 0; played < total * share; played += PLAYOFF_DEMO_STEP_MS) {
+    recordTrends(buildLiveTable(demo.payload), buildPlayoffs(demo.payload));
+    advancePlayoffDemo();
+  }
+}
+
+function advancePlayoffDemo() {
+  const windows = schedule.windows;
+  if (demo.clock > windows[windows.length - 1][1]) { startPlayoffDemo(0); return; }
+  demo.clock += PLAYOFF_DEMO_STEP_MS;
+  // Skip the hours between games.
+  const next = windows.find(([, to]) => to >= demo.clock);
+  if (next && demo.clock < next[0]) demo.clock = next[0];
+  scorePlayoffDemo();
+}
+
+// Everybody's points so far: their final score, in steps, by how much of
+// their game has been played.
+function scorePlayoffDemo() {
+  for (const side of demoPlayoffSides()) side.totalPointsLive = side.totalProjectedPointsLive = 0;
+  for (const { side, entry, player } of demoStarters()) {
+    const { left } = nflState(player.proTeamId);
+    const steps = 6 + (player.id > 0 ? player.id % 5 : 0);
+    const points = Math.round(demo.finals[player.id] * Math.floor((1 - left) * steps + 0.001) / steps * 10) / 10;
+    entry.playerPoolEntry.appliedStatTotal = points;
+    side.totalPointsLive += points;
+    side.totalProjectedPointsLive += points + demoProjection(player) * left;
+  }
+}
+
 async function refresh() {
   if (view.busy) return;
   view.busy = true;
   try {
     let payload;
     if (DEMO) {
-      if (!demo.payload) { demo.payload = await fetchEspn(); startDemoWeek(); }
+      if (!demo.payload) await startDemo();
+      else if (demo.clock) advancePlayoffDemo();
       else advanceDemo();
       payload = demo.payload;
     } else {
       payload = await fetchEspn();
     }
     view.fetchedAt = new Date();
+    view.payload = payload;
     view.lastTable = buildLiveTable(payload);
-    recordTrends(view.lastTable);
+    view.playoffs = buildPlayoffs(payload);
+    recordTrends(view.lastTable, view.playoffs);
     await loadSharedOdds(view.lastTable.rules.currentPeriod);
-    await loadSchedule(view.lastTable.rules.currentPeriod);
+    await loadSchedule(view.lastTable.rules.currentPeriod, Boolean(view.playoffs));
     showError("");
     // In a background tab the scores are still recorded for the trendlines,
     // and the page is drawn when it is looked at again.

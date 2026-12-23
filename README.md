@@ -13,9 +13,19 @@ how its playoff and bottom-two odds have moved. At the bottom of the page, two
 more charts show the playoff race and the bottom-two fight, with only the
 teams still in them.
 
+Once the regular season is over, the page becomes a playoff tracker. Each
+title game gets a card: live score, projection, chance of winning, players
+left, points still to come by kickoff, a win-chance line, and the lineups side
+by side. Below are the bracket with title odds, the consolation games, and the
+final regular-season table on its own tab. Chances of winning come from both
+sides' live projections and how many points are still to come; how uncertain
+those points are was measured on this league's 2026 regular season
+(`VARIANCE_PER_POINT`). `?demo` plays the week at speed with made-up scores.
+
 ESPN keeps no history of live scores, so the history is recorded and shared: a
 scheduled GitHub Action (`.github/workflows/record-odds.yml`) notes every
-team's score and projection, works out its playoff and bottom-two odds, and
+team's score and projection, works out its playoff and bottom-two odds (in the
+playoffs, its chances of winning the game and the title), and
 saves any change to the
 `data` branch, which the page reads. While NFL games are on (by ESPN's
 schedule), or one kicks off within 8 hours, one run keeps going, recording

@@ -18,6 +18,9 @@
 // from index.html between its "shared with the odds recorder" markers, so
 // the two can never disagree.
 //
+// In the playoffs it records the chances of winning the week's game and the
+// title instead, for the teams with a game, and stops once they are over.
+//
 // Usage: node scripts/record-odds.js <data folder, a clone of the data branch>
 
 const fs = require("fs");
@@ -62,7 +65,7 @@ function loadSharedCode() {
     throw new Error("index.html has lost its shared-code markers.");
   }
   const code = html.slice(start, end) +
-    "\nglobalThis.shared = { DEFAULT_LEAGUE_ID, defaultSeason, espnUrl, buildLiveTable, recordingIntervalAt," +
+    "\nglobalThis.shared = { DEFAULT_LEAGUE_ID, defaultSeason, espnUrl, buildLiveTable, buildPlayoffs, recordingIntervalAt," +
     " scheduleUrl, gameWindows };";
   const context = vm.createContext({});
   vm.runInContext(code, context);
@@ -107,6 +110,7 @@ async function fetchGameWindows(shared, season) {
 // One file a week: the teams' names, then one sample per change, each
 // [time, { teamId: [playoff odds, bottom-two odds] }], with three more values
 // for a team with a game: [..., points, opponent's points, projected].
+// In the playoffs the two odds are winning the week's game and the title.
 function historyPath(dataDir, league, season, week) {
   return path.join(dataDir, "history", league, `${season}-week${week}.json`);
 }
@@ -141,18 +145,19 @@ async function recordOnce(shared, dataDir) {
   const league = shared.DEFAULT_LEAGUE_ID;
   const season = String(shared.defaultSeason());
   const payload = await fetchLeague(shared.espnUrl(league, season));
+  // In the playoffs, only the teams with a game this week have a row, and
+  // the two odds are winning that game and winning the title.
+  const playoffs = shared.buildPlayoffs(payload);
   const table = shared.buildLiveTable(payload);
   const week = table.rules.currentPeriod;
-
-  // Once the regular season is over, every place is settled.
-  if (week > table.rules.regularSeasonWeeks) {
-    console.log(`Week ${week} is past the regular season: nothing to record.`);
+  if (playoffs && week > playoffs.lastWeek) {
+    console.log(`Week ${week} is past the playoffs: nothing to record.`);
     return null;
   }
 
   const odds = {};
   const names = {};
-  for (const row of table.standings) {
+  for (const row of playoffs ? playoffs.rows : table.standings) {
     // With a game on: the score, the opponent's score and the projection too.
     const entry = [round(row.playoffOdds), round(row.bottomOdds)];
     if (row.opponentName) {
